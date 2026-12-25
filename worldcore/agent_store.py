@@ -50,7 +50,9 @@ class AgentTaskStore:
                     self._connection.execute("""CREATE TABLE omega_agent_tasks (
                         task_id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL DEFAULT 'system',
                         agent_id TEXT NOT NULL, objective TEXT NOT NULL,
-                        state TEXT NOT NULL CHECK(state IN ('queued','running','succeeded','failed','cancelled')),
+                        state TEXT NOT NULL CHECK(
+                            state IN ('queued','running','succeeded','failed','cancelled')
+                        ),
                         result TEXT, error TEXT,
                         created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
                         updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
@@ -63,7 +65,8 @@ class AgentTaskStore:
                     self._connection.execute(
                         f"""INSERT INTO omega_agent_tasks
                             (task_id,tenant_id,agent_id,objective,state,result,error,
-                             created_at,updated_at,claimed_at,claim_token,attempt_count,cancel_requested)
+                             created_at,updated_at,claimed_at,claim_token,
+                             attempt_count,cancel_requested)
                             SELECT task_id,{tenant_expr},agent_id,objective,state,result,error,
                                    created_at,updated_at,claimed_at,claim_token,
                                    {attempt_expr},{cancel_expr}
@@ -72,13 +75,16 @@ class AgentTaskStore:
                     self._connection.execute("DROP TABLE omega_agent_tasks_legacy")
                 elif "tenant_id" not in columns:
                     self._connection.execute(
-                        "ALTER TABLE omega_agent_tasks ADD COLUMN tenant_id TEXT NOT NULL DEFAULT 'system'"
+                        "ALTER TABLE omega_agent_tasks ADD COLUMN tenant_id "
+                        "TEXT NOT NULL DEFAULT 'system'"
                     )
             else:
                 self._connection.execute("""CREATE TABLE omega_agent_tasks (
                     task_id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL DEFAULT 'system',
                     agent_id TEXT NOT NULL, objective TEXT NOT NULL,
-                    state TEXT NOT NULL CHECK(state IN ('queued','running','succeeded','failed','cancelled')),
+                    state TEXT NOT NULL CHECK(
+                        state IN ('queued','running','succeeded','failed','cancelled')
+                    ),
                     result TEXT, error TEXT,
                     created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
                     updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
@@ -99,11 +105,13 @@ class AgentTaskStore:
                 )
             if "attempt_count" not in columns:
                 self._connection.execute(
-                    "ALTER TABLE omega_agent_tasks ADD COLUMN attempt_count INTEGER NOT NULL DEFAULT 0"
+                    "ALTER TABLE omega_agent_tasks ADD COLUMN attempt_count "
+                    "INTEGER NOT NULL DEFAULT 0"
                 )
             if "cancel_requested" not in columns:
                 self._connection.execute(
-                    "ALTER TABLE omega_agent_tasks ADD COLUMN cancel_requested INTEGER NOT NULL DEFAULT 0"
+                    "ALTER TABLE omega_agent_tasks ADD COLUMN cancel_requested "
+                    "INTEGER NOT NULL DEFAULT 0"
                 )
             self._connection.execute("DROP INDEX IF EXISTS idx_omega_agent_tasks_queue")
             self._connection.execute(
@@ -319,7 +327,10 @@ class AgentTaskStore:
                    claimed_at=NULL, claim_token=NULL,
                    updated_at=strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
                    WHERE state='running'
-                   AND (claimed_at IS NULL OR claimed_at < strftime('%Y-%m-%dT%H:%M:%fZ', 'now', ?))"""
+                   AND (
+                       claimed_at IS NULL
+                       OR claimed_at < strftime('%Y-%m-%dT%H:%M:%fZ', 'now', ?)
+                   )"""
         parameters: list[Any] = [cutoff]
         if tenant_id is not None:
             query += " AND tenant_id=?"
