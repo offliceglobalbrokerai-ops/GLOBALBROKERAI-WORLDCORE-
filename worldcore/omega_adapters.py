@@ -117,9 +117,20 @@ class OmegaAdapterRegistry:
         }
 
     def execute(self, sequence: int, payload: dict[str, Any]) -> dict[str, Any]:
+        if isinstance(sequence, bool) or not isinstance(sequence, int):
+            raise TypeError("sequence must be an integer")
         spec = self._specs.get(sequence)
         if spec is None:
             raise KeyError("No external adapter is declared for this subfunction")
+        if not isinstance(payload, dict):
+            raise TypeError("adapter payload must be an object")
+        if len(payload) > 64:
+            raise ValueError("adapter payload may contain at most 64 fields")
+        if any(
+            not isinstance(key, str) or not key or len(key) > 128
+            for key in payload
+        ):
+            raise ValueError("adapter payload keys must be non-empty text of at most 128 characters")
         service = self.omega._services.get(spec.service_key)
         method = getattr(service, spec.method_name, None) if service is not None else None
         if not callable(method):
