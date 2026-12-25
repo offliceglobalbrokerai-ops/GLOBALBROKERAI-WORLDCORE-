@@ -6,7 +6,15 @@ application does not start threads, background jobs, or external services.
 
 A worker atomically claims one queued task using a SQLite write transaction,
 routes only to the provider named in the task, and persists the result or a
-sanitized exception class. There is no implicit provider fallback.
+sanitized exception class. Claims carry a durable lease and increment an attempt
+counter. Expired claims are recovered on the next claim operation; tasks that
+exhaust their configured attempt budget become failed with
+`WorkerLeaseExpired`. The default budget is three attempts, configurable per
+task from one to ten.
+
+Transient `ProviderUnavailable` errors are requeued while attempts remain. The
+local polling supervisor picks them up on its next pass. Other exceptions fail
+the task immediately. There is no implicit provider fallback.
 
 The worker can be embedded by a local supervisor:
 
@@ -18,7 +26,9 @@ worker = TaskWorker(app.state.task_store, app.state.ai_orchestrator)
 result = worker.run_once()  # None when the queue is empty
 ```
 
-This first worker is synchronous and single-process safe at the claim boundary.
-It does not yet provide automatic retries, leases for crash recovery, distributed
-workers, cancellation, or authentication. Keep the API bound to localhost until
-authentication and authorization are implemented.
+Execution is synchronous. Lease recovery protects against abandoned worker
+claims, but there is no heartbeat renewal; configure the lease longer than the
+provider's maximum request duration. Multi-process claim operations are
+serialized by SQLite, but distributed database deployments are not supported.
+Cancellation, token streaming, and live Ollama integration tests remain pending.
+Authenticated account and organization routes protect task access.
