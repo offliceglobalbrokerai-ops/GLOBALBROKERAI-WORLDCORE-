@@ -360,3 +360,44 @@ def test_runtime_cannot_approve_expired_case_even_with_valid_identity(tmp_path):
         assert expiry["result"]["case"]["state"] == "expired"
     finally:
         kernel.close()
+
+def test_decision_center_reports_verified_dispatch_coverage(tmp_path):
+    kernel = Kernel(tmp_path / "omega-decision-coverage.db")
+    try:
+        omega = OmegaControlPlane(kernel)
+        coverage = omega.list_decision_function_capabilities()
+        assert coverage["coverage_valid"] is True
+        assert coverage["dispatch_ready"] == 100
+        assert coverage["dispatch_unmapped"] == 0
+        assert coverage["shared_analysis_routes"] == 85
+        assert coverage["approval_gated"] == 13
+        assert coverage["external_identity_provider_required"] == 9
+        assert coverage["execution_authorized"] is False
+        assert {item["execution_status"] for item in coverage["capabilities"]} >= {
+            "native_engine", "shared_analysis", "approval_workflow",
+            "identity_provider_required", "self_check",
+        }
+    finally:
+        kernel.close()
+
+
+def test_decision_center_rejects_invalid_subject_and_non_finite_option_cost(tmp_path):
+    import pytest
+
+    kernel = Kernel(tmp_path / "omega-decision-invalid-numbers.db")
+    try:
+        omega = OmegaControlPlane(kernel)
+        with pytest.raises(ValueError, match="subject must be text"):
+            omega.execute_decision_subfunction(
+                f"{OMEGA_DECISION_CENTER_ID}.002", {"subject": None}
+            )
+        with pytest.raises(ValueError, match="option cost"):
+            omega.execute_decision_subfunction(
+                f"{OMEGA_DECISION_CENTER_ID}.050",
+                {"subject": "Deployment", "options": [
+                    {"option_id": "a", "cost": float("nan")},
+                    {"option_id": "b", "cost": 2},
+                ]},
+            )
+    finally:
+        kernel.close()
