@@ -292,7 +292,6 @@ class CapabilityExecutionRuntime:
         if not isinstance(tenant_id, str) or not tenant_id.strip():
             raise ValueError("tenant_id is required")
         verb = definition.capability_action
-        normalized = verb.lower()
         current = self.store.get(tenant_id, definition.capability_key)
 
         if verb == "Creation" and definition.handler_domain == "requests":
@@ -354,7 +353,7 @@ class CapabilityExecutionRuntime:
                 or not isinstance(attempts, int)
                 or not 1 <= attempts <= 5
             ):
-                raise ValueError("max_attempts must be between 1 and 10")
+                raise ValueError("max_attempts must be between 1 and 5")
             workflow = self.omega_control_plane.create_agent_workflow(
                 objective, attempts, tenant_id=tenant_id
             )
@@ -1464,7 +1463,8 @@ class CapabilityExecutionRuntime:
         ):
             limit = payload.get("limit", 100)
             return self._result(
-                definition, tenant_id, "collected",
+                definition, tenant_id,
+                "retrieved" if verb == "Tenant Evidence Retrieval" else "collected",
                 evidence=self.evidence_store.list(tenant_id=tenant_id, limit=limit),
             )
 
@@ -1540,13 +1540,6 @@ class CapabilityExecutionRuntime:
             return self._result(
                 definition, tenant_id, "verified",
                 integrity=self.evidence_store.verify(),
-            )
-
-        if verb == "Tenant Evidence Retrieval":
-            limit = payload.get("limit", 100)
-            return self._result(
-                definition, tenant_id, "retrieved",
-                evidence=self.evidence_store.list(tenant_id=tenant_id, limit=limit),
             )
 
         if verb == "Change Traceability":
