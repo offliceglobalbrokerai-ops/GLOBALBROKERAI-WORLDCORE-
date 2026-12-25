@@ -13,7 +13,7 @@ def test_reports_measured_customer_value_and_payback():
         monthly_platform_fee=50, one_time_implementation_cost=500,
         evidence_references=("pilot-report-001",),
     ))
-    assert report["status"] == "measured"
+    assert report["status"] == "measurement_recorded"
     assert report["monthly"]["gross_cost_savings"] == 304.38
     assert report["monthly"]["net_savings"] == 254.38
     assert report["monthly"]["labor_hours_saved"] == 30.44
@@ -73,5 +73,5 @@ def test_value_engine_is_exposed_through_omega_control_plane(tmp_path):
         current=snapshot(cost=700),
         evidence_references=("pilot-evidence",),
     ))
-    assert report["status"] == "measured"
+    assert report["status"] == "measurement_recorded"
     assert report["currency"] == "EUR"
