@@ -2,7 +2,7 @@
 
 ## Canonical structure
 
-OMEGA is one public main function and one central control plane, not a collection of independent OMEGA applications. The ten specialist areas are internal capability domains, not separate top-level OMEGA functions.
+OMEGA has one supervisory control root and ten separately named, first-class main functions. The ten functions are not merely labels or internal capability domains; each owns 100 independently identified subfunctions and has its own registry and runtime.
 The canonical implementation is `worldcore.omega.OmegaControlPlane`, which owns one
 validated `OmegaMainFunctionRegistry`, all ten specialist registries, their runtimes,
 and the shared evidence/audit integration.
@@ -13,7 +13,7 @@ registry scope, not a claim that every capability is independently production-re
 Do not silently expand this count to 12/1,200: functions 011 and 012 require a separately
 approved purpose and implementation plan before they are added.
 
-## The ten internal capability domains
+## The ten main functions
 
 | Domain ID | Internal capability domain | Responsibility |
 |---|---|---|
@@ -28,7 +28,7 @@ approved purpose and implementation plan before they are added.
 | 009 | OMEGA Integration & Communication Center | Integration contracts and communication capability inventory |
 | 010 | OMEGA Predictive Coordination & Adaptive Optimization Center | Bounded prediction, risk/capacity analysis and approval-gated optimization proposals |
 
-Each main function owns exactly 100 stable subfunction IDs ending in `.001` through
+Each of the ten main functions owns exactly 100 stable subfunction IDs ending in `.001` through
 `.100`. The main registry validates parent uniqueness, child count, global ID/name
 uniqueness and dependency references.
 
@@ -50,8 +50,8 @@ remain explicitly reported as such.
 
 ## Canonical implementation points
 
-- Main control plane: `worldcore/omega.py` — `OmegaControlPlane`
-- Unified hierarchy: `worldcore/omega_main_function_registry.py`
+- Supervisory root and main control plane: `worldcore/omega.py` — `OmegaControlPlane`
+- Unified hierarchy: `worldcore/omega_main_function_registry.py` — one root, ten first-class main functions, 1,000 subfunctions
 - Specialist registries: `worldcore/omega_*_function_registry.py`
 - Specialist runtimes: `worldcore/omega_*_function.py`
 - Shared control-plane API and integration: `worldcore/app.py`
@@ -59,7 +59,7 @@ remain explicitly reported as such.
   `frontend/src/OmegaCoordinationPanel.tsx`, `frontend/src/OmegaAuditPanel.tsx`
 - Full hierarchy/runtime validation: `tests/test_omega_full_system_validation.py`
 
-The API exposes the unified function hierarchy and specialist operations through
+The unified dispatcher `execute_main_function_subfunction` routes every registered subfunction to its owning native runtime. The API exposes the unified function hierarchy and specialist operations through
 the OMEGA control-plane routes documented in `docs/OMEGA_CONTROL_PLANE.md`.
 
 ## Verification requirements
