@@ -279,5 +279,6 @@ This milestone implements an authorization gate, not an OS sandbox. The existing
 - [x] Add administrator-token-gated lifecycle status endpoint requiring implementation/test evidence
 - [ ] Connect registry lifecycle events to OMEGA Evidence & Subfunction Control Center's authoritative journal (submodule currently has no compatible evidence API)
 - [ ] Replace the configured administrator token with granular reviewer/admin roles and approval workflow
-- [ ] Connect registry catalogue and status UI to WORLDCORE IDE
+- [x] Connect read-only registry catalogue, domain/status filters and evidence display to WORLDCORE IDE
+- [ ] Add safe administrator/reviewer status controls to WORLDCORE IDE without exposing administrator credentials
 - [ ] Run backend tests and frontend build locally without GitHub Actions
