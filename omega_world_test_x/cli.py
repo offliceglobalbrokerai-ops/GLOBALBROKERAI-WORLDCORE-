@@ -59,6 +59,13 @@ def run_acceptance(repo_root: Path, report_path: Path, profile_id: str = "functi
         outcome: sum(1 for item in collector.tests if item["outcome"] == outcome)
         for outcome in ("passed", "failed", "skipped", "xfailed", "xpassed")
     }
+    performance_metrics = None
+    if profile_id == "stress" and exit_code == 0:
+        from omega_world_test_x.stress import run_registry_stress
+        from worldcore.omega_function_registry import OmegaFunctionRegistry
+
+        performance_metrics = run_registry_stress(OmegaFunctionRegistry())
+
     report = {
         "software": "OMEGA WORLD TEST X",
         "report_schema": "1.0",
@@ -74,10 +81,12 @@ def run_acceptance(repo_root: Path, report_path: Path, profile_id: str = "functi
         "counts": counts,
         "collected_result_count": len(collector.tests),
         "tests": collector.tests,
+        "performance_metrics": performance_metrics,
         "limitations": [
             "A passing acceptance suite is not a security certification.",
             "Unconfigured external providers are not tested as live services.",
-            "Performance and destructive fault-injection campaigns are separate suites.",
+            "The stress profile measures bounded read-only registry lookups only; it is not a full-system capacity test.",
+            "Destructive fault-injection campaigns are not included.",
         ],
     }
     destination = report_path.resolve()
