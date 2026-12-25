@@ -38,3 +38,12 @@ def test_stress_harness_rejects_unbounded_resource_requests(workers, iterations)
         run_registry_stress(
             OmegaFunctionRegistry(), workers=workers, iterations=iterations
         )
+
+
+def test_stress_harness_caps_workers_to_available_iterations():
+    metrics = run_registry_stress(
+        OmegaFunctionRegistry(), workers=8, iterations=1
+    )
+
+    assert metrics["iterations"] == 1
+    assert metrics["workers_observed"] == 1
