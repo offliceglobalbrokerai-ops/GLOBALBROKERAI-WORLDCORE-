@@ -16,7 +16,7 @@ def test_evidence_registry_has_100_linked_subfunctions(tmp_path):
     finally:
         kernel.close()
 
-def test_evidence_center_manages_all_500_subfunctions(tmp_path):
+def test_evidence_center_manages_all_800_subfunctions(tmp_path):
     kernel = Kernel(tmp_path / "evidence-global.db")
     try:
         omega = OmegaControlPlane(kernel)
@@ -35,7 +35,16 @@ def test_evidence_center_manages_all_500_subfunctions(tmp_path):
         evidence = omega.synchronize_subfunction_evidence()
         assert evidence["registered_count"] == 800
         assert evidence["evidence_count"] == 800
-        assert omega.list_evidence_function_capabilities()["managed_scope"] == "all_omega_subfunctions"
+        assert evidence["main_function_count"] == 8
+        assert evidence["expected_subfunction_count"] == 800
+        assert evidence["coverage_valid"] is True
+        assert set(evidence["subfunctions_per_main"].values()) == {100}
+        capabilities = omega.list_evidence_function_capabilities()
+        assert capabilities["managed_scope"] == "all_omega_subfunctions"
+        assert capabilities["managed_main_functions"] == 8
+        assert capabilities["managed_subfunctions"] == 800
+        assert capabilities["subfunctions_per_main"] == 100
+        assert len(omega.list_subfunction_evidence()) == 800
     finally:
         kernel.close()
 
