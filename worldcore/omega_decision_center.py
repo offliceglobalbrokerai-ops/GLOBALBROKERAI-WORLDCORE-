@@ -200,7 +200,7 @@ class DecisionStore:
     @staticmethod
     def _json(value: Any) -> str:
         try:
-            return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+            return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False)
         except (TypeError, ValueError) as exc:
             raise ValueError("decision payload must be JSON serializable") from exc
 
@@ -225,6 +225,12 @@ class DecisionStore:
             ).fetchone()
             current = json.loads(row["state_json"]) if row else {}
             revision = int(row["revision"]) if row else 0
+            if expected_revision is not None and (
+                isinstance(expected_revision, bool)
+                or not isinstance(expected_revision, int)
+                or expected_revision < 0
+            ):
+                raise ValueError("expected_revision must be a non-negative integer")
             if expected_revision is not None and expected_revision != revision:
                 raise ValueError(f"revision conflict: expected {expected_revision}, current {revision}")
             updated = {**current, **patch}
@@ -303,8 +309,12 @@ class OmegaDecisionCenter:
         }
 
     def list_subfunctions(self, group_number: int | None = None) -> list[dict[str, Any]]:
-        if group_number is not None and (isinstance(group_number, bool) or not 1 <= group_number <= 25):
-            raise ValueError("group_number must be between 1 and 25")
+        if group_number is not None and (
+            isinstance(group_number, bool)
+            or not isinstance(group_number, int)
+            or not 1 <= group_number <= 25
+        ):
+            raise ValueError("group_number must be an integer between 1 and 25")
         return [self._definition(item) for item in CATALOG if group_number is None or item.group_number == group_number]
 
     @staticmethod
@@ -331,6 +341,8 @@ class OmegaDecisionCenter:
             raise ValueError("case_id is required")
         if not isinstance(payload, dict):
             raise ValueError("payload must be an object")
+        if not isinstance(subfunction_id, str):
+            raise ValueError("subfunction_id must be text")
         handler = self.handlers.get(subfunction_id)
         if handler is None:
             raise KeyError("Unknown OMEGA Decision Center subfunction")
@@ -403,6 +415,10 @@ class OmegaDecisionCenter:
         state = current["state"] if current else {}
         working_payload = dict(payload)
         action = working_payload.get("action", "prepare")
+        if not isinstance(action, str) or not action.strip():
+            raise ValueError("action must be non-empty text")
+        action = action.strip()
+        working_payload["action"] = action
         if item.group_number == 14 and action in {"approve", "reject", "conditional_approve"}:
             provider = self._services.get("approval_identity_provider")
             verify = getattr(provider, "verify_approval", None) if provider is not None else None
