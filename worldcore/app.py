@@ -1993,8 +1993,6 @@ def create_app(
             sequence = int(subfunction_id.rsplit(".", 1)[-1])
         except (AttributeError, ValueError):
             sequence = 0
-        if 151 <= sequence <= 200 or 351 <= sequence <= 400 or 401 <= sequence <= 450:
-            data["tenant_id"] = str(user["user_id"])
         if 401 <= sequence <= 450:
             if action == "approve":
                 data["approved_by"] = str(user["user_id"])
