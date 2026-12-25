@@ -34,6 +34,7 @@ from worldcore.tenant_access import TenantAccessService
 from worldcore.jurisdiction_rules import JurisdictionRule, JurisdictionRuleRegistry
 from worldcore.jurisdiction_governance import JurisdictionRuleGovernance
 from worldcore.jurisdiction_access import JurisdictionAccessControl
+from world_plugin_hub_x.api.marketplace import MarketplaceStore, router as hub_marketplace_router
 
 
 class TaskCreate(BaseModel):
@@ -213,7 +214,7 @@ def create_app(
 
     @application.middleware("http")
     async def enforce_api_token(request: Request, call_next):
-        if (admin_token or read_token) and request.url.path != "/health" and request.url.path != "/organizations" and not request.url.path.startswith(("/auth/", "/organizations/", "/commerce/", "/jurisdiction/")):
+        if (admin_token or read_token) and request.url.path != "/health" and request.url.path != "/organizations" and not request.url.path.startswith(("/auth/", "/organizations/", "/commerce/", "/jurisdiction/", "/hub/")):
             supplied = request.headers.get("authorization", "")
             admin_match = bool(admin_token) and hmac.compare_digest(
                 supplied, f"Bearer {admin_token}"
@@ -237,6 +238,7 @@ def create_app(
     if ai_orchestrator is None:
         orchestrator.register_provider(OllamaProvider())
     application.state.auth_service = AuthService(str(database_path))
+    application.state.hub_marketplace = MarketplaceStore(database_path)
     application.state.jurisdiction_access = JurisdictionAccessControl(
         database_path, application.state.auth_service.store
     )
@@ -1581,6 +1583,7 @@ def create_app(
             raise HTTPException(status_code=403, detail=str(exc)) from exc
         return {"events": application.state.organization_access.history(organization_id, limit)}
 
+    application.include_router(hub_marketplace_router)
     return application
 
 
