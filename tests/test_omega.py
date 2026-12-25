@@ -402,3 +402,19 @@ def test_omega_central_brain_api_returns_reviewable_plan(tmp_path):
     assert payload["domain"] == "security"
     assert payload["execution_authorized"] is False
 
+
+
+def test_omega_function_catalog_api_exposes_ten_functions_and_one_thousand_subfunctions(tmp_path):
+    application = create_app(tmp_path / "omega-function-catalog.sqlite3")
+    client = TestClient(application)
+
+    response = client.get("/omega/functions")
+    assert response.status_code == 200
+    catalog = response.json()
+    assert catalog["root_function"]["kind"] == "control_root"
+    assert catalog["root_function_count"] == 1
+    assert catalog["main_function_count"] == 10
+    assert catalog["total_subfunction_count"] == 1000
+    assert catalog["all_links_valid"] is True
+    assert len(catalog["function_groups"]) == 10
+    assert all(len(group["subfunctions"]) == 100 for group in catalog["function_groups"])
