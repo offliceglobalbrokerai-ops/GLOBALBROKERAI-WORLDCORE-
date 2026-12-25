@@ -514,9 +514,15 @@ def create_app(
         return omega.module_dependency_graph()
 
     @application.post("/omega/context/agent-tasks/{task_id}/review", tags=["omega"])
-    def omega_review_agent_task(task_id: str, payload: OmegaAgentReviewRequest):
+    def omega_review_agent_task(
+        task_id: str, payload: OmegaAgentReviewRequest, request: Request
+    ):
+        user, _ = require_account(request)
         try:
-            return omega.review_agent_task(task_id, **payload.model_dump())
+            return omega.review_agent_task(
+                task_id, **payload.model_dump(),
+                tenant_id=str(user["user_id"]),
+            )
         except KeyError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
         except ValueError as exc:
