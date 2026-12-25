@@ -189,6 +189,10 @@ class CentralCoordinationRuntime:
         action: str,
         payload: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
+        if not isinstance(action, str) or not action.strip():
+            raise ValueError("action must be a non-empty string")
+        if payload is not None and not isinstance(payload, dict):
+            raise ValueError("payload must be an object")
         data = payload or {}
         tenant_id = data.get("tenant_id", "local-system")
         if not isinstance(tenant_id, str) or not tenant_id.strip():
@@ -644,6 +648,10 @@ class CentralCoordinationRuntime:
         action: str,
         payload: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
+        if not isinstance(action, str) or not action.strip():
+            raise ValueError("action must be a non-empty string")
+        if payload is not None and not isinstance(payload, dict):
+            raise ValueError("payload must be an object")
         data = payload or {}
         tenant_id = data.get("tenant_id", "local-system")
         if not isinstance(tenant_id, str) or not tenant_id.strip():
@@ -685,7 +693,7 @@ class CentralCoordinationRuntime:
                 f"Async action {action!r} is not available for {subfunction_id}"
             )
         if self.omega_control_plane is None:
-            return {"available": False, "reason": "omega_control_plane_not_attached"}
+            raise RuntimeError("OMEGA workflow runtime is not attached")
         data = payload or {}
         tenant_id = data.get("tenant_id")
         workflow_id = data.get("workflow_id")
