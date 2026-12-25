@@ -131,7 +131,7 @@ class TaskStore:
         """Requeue a failed transient attempt while the durable attempt budget remains."""
         with self._lock, self._connect() as connection:
             connection.execute("BEGIN IMMEDIATE")
-            connection.execute(
+            updated = connection.execute(
                 """UPDATE tasks SET
                     status = CASE WHEN attempt_count < max_attempts THEN 'queued' ELSE 'failed' END,
                     error = ?,
@@ -141,6 +141,8 @@ class TaskStore:
                     WHERE task_id = ? AND status = 'running' AND lease_token IS ?""",
                 (error, task_id, lease_token),
             )
+            if updated.rowcount != 1:
+                return None
             row = connection.execute(
                 "SELECT * FROM tasks WHERE task_id = ?", (task_id,)
             ).fetchone()
