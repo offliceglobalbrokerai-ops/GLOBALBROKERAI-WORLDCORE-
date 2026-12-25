@@ -101,7 +101,8 @@ class AgentTaskStore:
             }
             if "tenant_id" not in columns:
                 self._connection.execute(
-                    "ALTER TABLE omega_agent_tasks ADD COLUMN tenant_id TEXT NOT NULL DEFAULT 'system'"
+                    "ALTER TABLE omega_agent_tasks ADD COLUMN tenant_id "
+                    "TEXT NOT NULL DEFAULT 'system'"
                 )
             if "attempt_count" not in columns:
                 self._connection.execute(
