@@ -975,7 +975,7 @@ class OmegaControlPlane:
                     "connector_id": str(connector_id)[:80],
                     "method": str(method).upper()[:10], "path": safe_path,
                     "error_type": type(exc).__name__,
-                    "credential_material_exposed": False,
+                    "sensitive_material_exposed": False,
                 },
             )
             self.kernel.record_event(
@@ -984,7 +984,7 @@ class OmegaControlPlane:
                     "connector_id": str(connector_id)[:80],
                     "method": str(method).upper()[:10], "path": safe_path,
                     "error_type": type(exc).__name__,
-                    "credential_material_exposed": False,
+                    "sensitive_material_exposed": False,
                 },
                 actor_id=safe_actor,
             )
@@ -996,7 +996,7 @@ class OmegaControlPlane:
                 "connector_id": connector_id, "method": str(method).upper(),
                 "path": safe_path, "http_status": result["http_status"],
                 "external_data_transmitted": result["external_data_transmitted"],
-                "credential_material_exposed": False,
+                "sensitive_material_exposed": False,
             },
         )
         self.kernel.record_event(
@@ -1005,7 +1005,7 @@ class OmegaControlPlane:
                 "connector_id": connector_id, "method": str(method).upper(),
                 "path": safe_path, "http_status": result["http_status"],
                 "external_data_transmitted": result["external_data_transmitted"],
-                "credential_material_exposed": False,
+                "sensitive_material_exposed": False,
             },
             actor_id=safe_actor,
         )
