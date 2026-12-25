@@ -242,9 +242,17 @@ class AIOrchestratorBatchRegistry:
                         "function_id": f"{parent_id}.{sequence:03d}",
                         "parent_function_id": parent_id,
                         "name": f"{domain}: {action}", "kind": "subfunction",
+                        "description": (
+                            f"{action.capitalize()} for the {domain.casefold()} domain "
+                            f"within {config['name']}. Uses the bounded local pre-test "
+                            "contract; external side effects require a separately bound adapter."
+                        ),
                         "sequence": sequence, "group_number": group_number,
                         "group": domain, "action_index": action_index,
+                        "action_name": action,
+                        "domain_key": f"{config['key']}.domain_{group_number:02d}",
                         "handler_key": f"{config['key']}.domain_{group_number:02d}",
+                        "operation_key": f"{config['key']}.{group_number:02d}.{action_index:02d}",
                         "status": "registered",
                     })
             self._catalogs[parent_id] = tuple(entries)
