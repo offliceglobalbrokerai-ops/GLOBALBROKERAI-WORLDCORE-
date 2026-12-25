@@ -34,8 +34,6 @@ def verify(registry):
 
 def test_handler_cannot_run_before_subfunction_is_verified(tmp_path):
     orchestrator, _registry = make_orchestrator(tmp_path)
-    orchestrator.register_subfunction_handler("ORC-0003", lambda data: {"ok": True})
-
     with pytest.raises(SubfunctionNotReady):
         orchestrator.execute_subfunction("ORC-0003", {"prompt": "hello"})
 
@@ -43,14 +41,9 @@ def test_handler_cannot_run_before_subfunction_is_verified(tmp_path):
 def test_verified_handler_executes_and_returns_json_data(tmp_path):
     orchestrator, registry = make_orchestrator(tmp_path)
     verify(registry)
-    orchestrator.register_subfunction_handler(
-        "ORC-0003",
-        lambda data: {"valid": bool(data.get("prompt", "").strip())},
-    )
-
-    assert orchestrator.execute_subfunction("ORC-0003", {"prompt": "hello"}) == {
-        "valid": True
-    }
+    assert orchestrator.execute_subfunction(
+        "ORC-0003", {"prompt": "hello", "provider": "ollama", "model": "small"}
+    )["valid"] is True
     assert orchestrator.available_subfunction_handlers() == ("ORC-0003",)
 
 
@@ -58,28 +51,48 @@ def test_handler_must_be_explicitly_registered(tmp_path):
     orchestrator, registry = make_orchestrator(tmp_path)
     verify(registry)
 
+    registry.register_catalogue([
+        SubfunctionDefinition("ORC-0004", "ORC-01", "No handler")
+    ])
+    registry.set_status(
+        "ORC-0004", "implemented", actor_id="test", implementation_ref="unit-test"
+    )
+    registry.set_status(
+        "ORC-0004", "verified", actor_id="test",
+        implementation_ref="unit-test", test_ref="unit-test",
+    )
     with pytest.raises(KeyError, match="No trusted handler"):
-        orchestrator.execute_subfunction("ORC-0003", {})
+        orchestrator.execute_subfunction("ORC-0004", {})
 
 
 def test_duplicate_handler_registration_is_rejected(tmp_path):
     orchestrator, _registry = make_orchestrator(tmp_path)
     handler = lambda data: {"ok": True}
-    orchestrator.register_subfunction_handler("ORC-0003", handler)
+    orchestrator.register_subfunction_handler("ORC-9999", handler)
 
     with pytest.raises(ValueError, match="already registered"):
-        orchestrator.register_subfunction_handler("ORC-0003", handler)
+        orchestrator.register_subfunction_handler("ORC-9999", handler)
 
 
 def test_non_json_handler_output_is_rejected(tmp_path):
     orchestrator, registry = make_orchestrator(tmp_path)
     verify(registry)
+    registry.register_catalogue([
+        SubfunctionDefinition("ORC-0004", "ORC-01", "Bad result")
+    ])
+    registry.set_status(
+        "ORC-0004", "implemented", actor_id="test", implementation_ref="unit-test"
+    )
+    registry.set_status(
+        "ORC-0004", "verified", actor_id="test",
+        implementation_ref="unit-test", test_ref="unit-test",
+    )
     orchestrator.register_subfunction_handler(
-        "ORC-0003", lambda data: {"not_serializable": object()}
+        "ORC-0004", lambda data: {"not_serializable": object()}
     )
 
     with pytest.raises(TypeError, match="JSON-safe"):
-        orchestrator.execute_subfunction("ORC-0003", {})
+        orchestrator.execute_subfunction("ORC-0004", {})
 
 
 def test_builtin_intake_validator_normalizes_explicit_request(tmp_path):
