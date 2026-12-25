@@ -299,6 +299,33 @@ class DecisionStore:
             "created_at": row["created_at"],
         } for row in rows]
 
+_SENSITIVE_INPUT_MARKERS = (
+    "password", "passwd", "secret", "token", "api_key", "apikey",
+    "authorization", "credential", "private_key",
+)
+
+
+def _sanitize_input(value: Any) -> Any:
+    """Remove credentials recursively before decision logic, state, or evidence sees them."""
+    if isinstance(value, dict):
+        sanitized = {}
+        for key, item in value.items():
+            if not isinstance(key, str):
+                raise ValueError("all decision payload object keys must be text")
+            normalized = key.casefold().replace("-", "_").replace(" ", "_")
+            if any(marker in normalized for marker in _SENSITIVE_INPUT_MARKERS):
+                sanitized[key] = "[REDACTED]"
+            elif key.startswith("_"):
+                # Underscore-prefixed fields are reserved for trusted runtime assertions.
+                continue
+            else:
+                sanitized[key] = _sanitize_input(item)
+        return sanitized
+    if isinstance(value, list):
+        return [_sanitize_input(item) for item in value]
+    return value
+
+
 class OmegaDecisionCenter:
     """One runtime coordinates all 500 subfunctions through shared case state."""
     def __init__(self, database_path: str):
@@ -422,7 +449,11 @@ class OmegaDecisionCenter:
 
         current = self.store.get(tenant_id, case_id)
         state = current["state"] if current else {}
-        working_payload = dict(payload)
+        current_revision = current["revision"] if current else 0
+        effective_expected_revision = (
+            expected_revision if expected_revision is not None else current_revision
+        )
+        working_payload = _sanitize_input(payload)
         action = working_payload.get("action", "prepare")
         if not isinstance(action, str) or not action.strip():
             raise ValueError("action must be non-empty text")
@@ -470,13 +501,17 @@ class OmegaDecisionCenter:
             patch["approval_case_id"] = result["approval_case_id"]
         if item.group_number == 17:
             patch["decision_version"] = result["proposed_version"]
-        safe_payload = {key: value for key, value in payload.items()
-                        if key not in {"authorization_token", "access_token", "secret", "password"}}
+            if result.get("requires_reapproval"):
+                patch["approval_state"] = "pending"
+                patch["approval_case_id"] = None
+                patch["approval_invalidated_by_change"] = result.get("change_request_id")
         patch["last_input_summary"] = {
-            "input_keys": sorted(safe_payload.keys()),
-            "input": safe_payload,
+            "input_keys": sorted(working_payload.keys()),
+            "input": working_payload,
         }
-        saved = self.store.apply(tenant_id, case_id, item.subfunction_id, patch, expected_revision)
+        saved = self.store.apply(
+            tenant_id, case_id, item.subfunction_id, patch, effective_expected_revision
+        )
         return {
             **self._definition(item),
             "tenant_id": tenant_id,
