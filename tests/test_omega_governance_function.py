@@ -85,3 +85,40 @@ def test_governance_rejects_unknown_function_and_invalid_payload(tmp_path):
             )
     finally:
         kernel.close()
+
+
+
+def test_governance_capabilities_report_dispatch_and_shared_handlers(tmp_path):
+    kernel = Kernel(tmp_path / "governance-capabilities.db")
+    try:
+        omega = OmegaControlPlane(kernel)
+        capabilities = omega.governance_function_runtime.list_capabilities()
+        assert capabilities["registered"] == 100
+        assert capabilities["dispatch_ready"] == 100
+        assert capabilities["distinct_shared_handler_families"] == 12
+        assert capabilities["execution_mode"] == "shared_read_only_inspection_handlers"
+        assert "implemented" not in capabilities
+        assert all(item["handler_family"] for item in capabilities["capabilities"])
+        assert capabilities["policy_mutations_enabled"] is False
+    finally:
+        kernel.close()
+
+
+def test_governance_rejects_malformed_request_fields_and_action(tmp_path):
+    kernel = Kernel(tmp_path / "governance-malformed-input.db")
+    try:
+        omega = OmegaControlPlane(kernel)
+        request_id = f"{OMEGA_GOVERNANCE_CENTER_ID}.001"
+        with pytest.raises(ValueError):
+            omega.execute_governance_subfunction(request_id, {"scope": ["invalid"]})
+        with pytest.raises(ValueError):
+            omega.execute_governance_subfunction(request_id, {1: "invalid"})
+        proposal_id = f"{OMEGA_GOVERNANCE_CENTER_ID}.066"
+        with pytest.raises(ValueError):
+            omega.execute_governance_subfunction(
+                proposal_id,
+                {"module_id": "example.module", "capability": "example:write",
+                 "action": ["grant"]},
+            )
+    finally:
+        kernel.close()
