@@ -1,53 +1,66 @@
-# OMEGA 900 – implementation and registry audit
+# OMEGA 1000 – implementation and registry audit
 
 Branch: `feature/omega-six-function-integration`
 
-This audit distinguishes catalog registration, dispatch coverage, implemented local behavior,
-shared handler routes, and operations that remain disabled or placeholders. A registered
-subfunction is not automatically an independently implemented business capability.
+## Target hierarchy
 
-## Registry integrity
-
-- Main functions: 9
+- Main functions: 10
 - Subfunctions per main function: 100
-- Total registered subfunctions: 900
+- Total registered subfunctions: 1,000
 - Stable identifier format: `<main_function_id>.<001..100>`
-- Parent links and sequential numbering are validated by the main registry.
-- Global subfunction names are checked for duplicates after Unicode accent and punctuation normalization.
-- The audit found 12 duplicate-name groups in the pre-audit catalog. These labels were differentiated by domain; a second scan found 900 unique normalized names.
-- OMEGA 009 has its own 100-entry registry. It is currently a declarative catalog only.
+- The main registry validates unique parent IDs, 100 children per function, global child-ID uniqueness, globally unique normalized names, and registered dependencies.
+- Function 010 is **OMEGA Predictive Coordination & Adaptive Optimization Center**. Its purpose is predictive analysis, system-wide optimization proposals, change-impact analysis, and approval-gated evolution of the OMEGA control plane.
+
+## Function 010 scope
+
+The 100-entry catalog is divided into ten capability groups:
+1. System capability and dependency mapping
+2. Operational trend monitoring
+3. Predictive risk and capacity analysis
+4. Anomaly and root-cause detection
+5. Scenario simulation
+6. Performance and workflow optimization
+7. Safe change planning
+8. Remediation and architecture recommendations
+9. Safety gates for autonomous actions
+10. Learning, calibration, and strategic evolution
+
+The registry marks these capabilities as `approval_gated_supervisory_capability`. This is a declared contract, not evidence that autonomous mutations or predictive models are already implemented.
 
 ## Implementation classification
 
-| Function | Registry | Runtime evidence in source | Classification |
-|---|---:|---|---|
-| 001 PICO–OMEGA Central Brain | 100 | 39 direct handlers and 61 adapter routes; adapter services are bound through native service bindings. | Partially implemented: direct handlers plus adapter-backed routes; not 100 independent algorithms. |
-| 002 OMEGA Decision Center | 100 | 100 dispatch routes; 85 routes use shared analysis logic, 13 are approval-gated, and 9 require an external identity provider. These route groups overlap. | Partially implemented: shared analysis and gated workflows; external identity integration remains a dependency. |
-| 003 OMEGA Governance & Security Center | 100 | 100 read-only dispatch routes grouped into 12 shared inspection handler families. Policy changes remain proposal-only; permission mutation is not enabled. | Partially implemented: inspection and audit behavior exists; enforcement mutations are disabled. |
-| 004 OMEGA Execution & Operations Center | 100 | 7 stateful task-ledger operations; 93 record-only placeholder routes. External dispatch is disabled. | Partially implemented: 7 concrete operations; 93 placeholders. |
-| 005 OMEGA Evidence & Subfunction Control Center | 100 | Persistent SQLite evidence, lifecycle transitions, history, activity records, synchronization and validation across the 900 registered entries. | Control-plane infrastructure implemented; this does not implement the business behavior of all 900 subfunctions. |
-| 006 OMEGA Intelligence & Evolution Center | 100 | Local read-only analysis and reviewable proposal handlers. External research, model training and production mutations are disabled. | Partially implemented: local analysis exists; autonomous evolution and external intelligence are not enabled. |
-| 007 OMEGA Autonomous Agent & Workforce Center | 100 | Native read-only workforce inventory and diagnostics. Agent creation, task dispatch and configuration mutations are disabled. | Partially implemented: inventory and diagnostics exist; autonomous workforce operations are disabled. |
-| 008 OMEGA Resource & Infrastructure Center | 100 | Local read-only host, kernel, CPU, memory and storage snapshots. Remote infrastructure, cloud access, allocation and backup operations are disabled. | Partially implemented: local inventory and diagnostics exist; remote infrastructure operations are not implemented. |
-| 009 OMEGA Integration & Communication Center | 100 | Declarative contracts for APIs, data schemas, events, adapters, connectors, compatibility, security requirements and integration tests. No runtime or live transport is wired. | Registered only: runtime behavior and live integrations are not implemented. |
+The existing function-level runtime audit remains applicable to functions 001–009:
+
+| Function | Current source classification |
+|---|---|
+| 001 PICO–OMEGA Central Brain | Partially implemented: direct handlers and adapter-backed routes. |
+| 002 OMEGA Decision Center | Partially implemented: shared analysis and gated workflows; external identity integration remains a dependency. |
+| 003 OMEGA Governance & Security Center | Partially implemented: inspection and audit behavior; policy mutations remain disabled. |
+| 004 OMEGA Execution & Operations Center | Partially implemented: concrete task-ledger operations plus placeholder routes; external dispatch disabled. |
+| 005 OMEGA Evidence & Subfunction Control Center | Evidence lifecycle, persistence, history, activity, synchronization, and validation infrastructure. |
+| 006 OMEGA Intelligence & Evolution Center | Partially implemented: local analysis and reviewable proposals; external research, training, and production mutations disabled. |
+| 007 OMEGA Autonomous Agent & Workforce Center | Partially implemented: inventory and diagnostics; agent creation and task dispatch disabled. |
+| 008 OMEGA Resource & Infrastructure Center | Partially implemented: local resource inventory and diagnostics; remote allocation and cloud operations disabled. |
+| 009 OMEGA Integration & Communication Center | Declarative integration contracts; no live runtime transport is wired. |
+| 010 OMEGA Predictive Coordination & Adaptive Optimization Center | 100-entry registry integrated into the hierarchy and evidence index; predictive model execution and autonomous optimization are not yet implemented. |
 
 ## Important interpretation
 
 - `registered` means a stable catalog entry exists.
-- `dispatch-ready` means a runtime route exists; it does not prove a distinct implementation for every route.
-- `read-only` means inspection is available but does not authorize changes.
-- `placeholder` means the route records or describes a request without performing the named business operation.
-- `adapter-backed` means execution depends on a bound service and must not be described as a native handler.
-- `not implemented` means no runtime operation is currently wired for that function.
+- A registry entry is not an independently implemented business capability.
+- A dispatch route is not proof of a distinct algorithm for every subfunction.
+- Approval-gated proposals do not authorize execution or mutation.
+- Runtime implementation, operational integrations, and independent tests must be reported separately.
 
-## Remaining verification
+## Verification status
 
-The GitHub source changes and static registry checks have been committed, but the Python test suite has not
-been executed in this session. Run locally after pulling the branch:
+The source changes for the 10-function / 1,000-subfunction registry and evidence integration have been committed to this branch. Tests have **not** been run in this session. The last previously verified baseline was 49 passing targeted tests for the 9-function / 900-subfunction hierarchy; that result does not verify this 10-function change.
+
+Run locally after pulling the branch:
 
 ```bash
-git pull origin feature/omega-six-function-integration
-python -m pytest -q tests/test_omega_main_function_registry.py tests/test_omega_evidence_function.py
+git pull --ff-only origin feature/omega-six-function-integration
+python -m pytest -q tests/test_omega_main_function_registry.py tests/test_omega_evidence_function.py tests/test_omega_resource_function.py
 ```
 
 No GitHub Actions workflow is required or introduced by this change.
