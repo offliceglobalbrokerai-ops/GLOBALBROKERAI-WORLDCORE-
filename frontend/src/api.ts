@@ -1,3 +1,34 @@
+export type OmegaSubfunction = {
+  function_id: string;
+  parent_function_id: string;
+  name: string;
+  kind: string;
+  sequence: number;
+  status: string;
+  omega_parent_function_id?: string;
+  domain_function_id?: string;
+};
+export type OmegaFunctionGroup = {
+  parent: {
+    function_id: string;
+    name: string;
+    kind: string;
+    status: string;
+    subfunction_count?: number;
+    dependencies?: string[];
+    depends_on?: string[];
+  };
+  subfunctions: OmegaSubfunction[];
+  validation: { valid: boolean; subfunction_count: number; [key: string]: unknown };
+};
+export type OmegaFunctionCatalog = {
+  root_function: { function_id: string; name: string; kind: string; status: string };
+  main_functions: Array<{ function_id: string; name: string; kind: string; status: string; subfunction_count: number; dependencies?: string[] }>;
+  function_groups: OmegaFunctionGroup[];
+  total_subfunction_count: number;
+  all_links_valid: boolean;
+};
+
 export type OmegaStatus = {
   authority: { module_id: string; version: string; state: string };
   readiness: string;
@@ -194,6 +225,7 @@ export const api = {
   omegaWorldTestXRunProfile: (profileId: string) => request<OmegaWorldTestXRun>(`/omega-world-test-x/run/${encodeURIComponent(profileId)}`, { method: "POST" }),
   health: () => request<{ status: string; service: string }>("/health"),
   omegaStatus: () => request<OmegaStatus>("/omega/status"),
+  omegaFunctions: () => request<OmegaFunctionCatalog>("/omega/functions"),
   omegaEvaluateDecision: (payload: { subject: string; options: Array<Record<string, unknown>>; budget?: number }) => request<OmegaDecisionEvaluation>("/omega/decisions/evaluate", { method: "POST", body: JSON.stringify(payload) }),
   omegaPrioritizeTasks: (tasks: Array<Record<string, unknown>>) => request<OmegaTaskPrioritization>("/omega/decisions/prioritize", { method: "POST", body: JSON.stringify({ tasks }) }),
   omegaBrainPlan: (objective: string) => request<OmegaBrainPlan>("/omega/brain/plan", { method: "POST", body: JSON.stringify({ objective }) }),
