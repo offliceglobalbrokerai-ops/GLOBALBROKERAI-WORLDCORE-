@@ -597,7 +597,8 @@ def test_intelligence_center_dispatches_bounded_local_analysis_contracts(omega):
         (21, {"limit": 10}, lambda result: result["training_executed"] is False),
         (31, {"query": "compare local options"},
          lambda result: result["external_research_performed"] is False),
-        (41, {}, lambda result: result["agent_created"] is False),
+        (41, {}, lambda result: result["new_agent_created"] is False
+         and result["agent_configuration_changed"] is False),
         (51, {"limit": 10},
          lambda result: result["automatic_repair_performed"] is False),
         (61, {"scenario": {"module_failure": "simulated"}},
