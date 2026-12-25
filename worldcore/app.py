@@ -2030,8 +2030,11 @@ def create_app(
             sequence = int(subfunction_id.rsplit(".", 1)[-1])
         except (AttributeError, ValueError):
             sequence = 0
-        if not 401 <= sequence <= 450:
-            raise HTTPException(status_code=422, detail="Async execution is reserved for workflow subfunctions")
+        if not (251 <= sequence <= 300 or 401 <= sequence <= 450):
+            raise HTTPException(
+                status_code=422,
+                detail="Async execution is reserved for agent and workflow subfunctions",
+            )
         data = dict(data)
         data["tenant_id"] = str(user["user_id"])
         try:
