@@ -45,6 +45,9 @@ def test_personal_records_graph_discovery_and_matching_are_isolated(tmp_path):
     })
     assert company.status_code == supplier.status_code == 201
     company_id = company.json()["record_id"]
+    own_record = client.get(f"/intelligence/records/{company_id}", headers=first)
+    assert own_record.status_code == 200
+    assert own_record.json()["name"] == "Northstar Robotics"
     supplier_id = supplier.json()["record_id"]
 
     link = client.post("/intelligence/graph/links", headers=first, json={
