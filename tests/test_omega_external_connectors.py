@@ -233,7 +233,12 @@ def test_omega_external_write_requires_approved_case_with_exact_scope(tmp_path, 
     scope = "external_connector:test_api:POST:/records"
     case = omega.decision_function_runtime.approvals.create(
         "Approve external connector write",
-        {"connector_id": "test_api", "method": "POST", "path": "/records"},
+        {
+            "connector_id": "test_api", "method": "POST", "path": "/records",
+            "request_fingerprint": omega.external_connector_transport.request_fingerprint(
+                {"name": "sample"}, None
+            ),
+        },
     )
     omega.decision_function_runtime.approvals.record_approver(
         case["case_id"], "verified-operator",
@@ -305,3 +310,33 @@ def test_external_connector_approval_fails_closed_without_identity_provider(tmp_
     assert result["status"] == "identity_provider_required"
     assert result["execution_authorized"] is False
     assert omega.decision_function_runtime.approvals.get(case["case_id"])["state"] == "pending"
+
+
+def test_omega_external_write_rejects_payload_changed_after_approval(tmp_path):
+    from worldcore.kernel import Kernel
+    from worldcore.omega import OmegaControlPlane
+
+    omega = OmegaControlPlane(Kernel(tmp_path / "omega-external-write-payload.sqlite3"))
+    scope = "external_connector:test_api:POST:/records"
+    allowed_payload = {"name": "approved"}
+    case = omega.decision_function_runtime.approvals.create(
+        "Approve exact external request",
+        {
+            "connector_id": "test_api", "method": "POST", "path": "/records",
+            "request_fingerprint": omega.external_connector_transport.request_fingerprint(
+                allowed_payload, None
+            ),
+        },
+    )
+    omega.decision_function_runtime.approvals.record_approver(
+        case["case_id"], "verified-operator", ["omega:approval:approve", scope],
+    )
+    omega.decision_function_runtime.approvals.transition(
+        case["case_id"], "approve", "verified-operator", "approved", scope=scope,
+    )
+
+    with pytest.raises(PermissionError):
+        omega.call_external_connector(
+            "test_api", "POST", "/records", {"name": "tampered"},
+            approved=True, approval_reference=case["case_id"],
+        )
