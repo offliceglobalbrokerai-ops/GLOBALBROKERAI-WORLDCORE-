@@ -41,7 +41,7 @@ The existing function-level runtime audit remains applicable to functions 001–
 | 006 OMEGA Intelligence & Evolution Center | Partially implemented: local analysis and reviewable proposals; external research, training, and production mutations disabled. |
 | 007 OMEGA Autonomous Agent & Workforce Center | Partially implemented: inventory and diagnostics; agent creation and task dispatch disabled. |
 | 008 OMEGA Resource & Infrastructure Center | Partially implemented: local resource inventory and diagnostics; remote allocation and cloud operations disabled. |
-| 009 OMEGA Integration & Communication Center | Native local contract-validation runtime is wired through the unified control plane; external connector transport remains disabled. |
+| 009 OMEGA Integration & Communication Center | Native local contract validation and a bounded HTTPS bearer-token transport are wired through the unified control plane; individual providers remain offline until host endpoints, exact-host allowlists and credentials are configured. OAuth refresh and provider-specific adapters remain incomplete. |
 | 010 OMEGA Predictive Coordination & Adaptive Optimization Center | 100-entry registry integrated into the hierarchy and evidence index; predictive model execution and autonomous optimization are not yet implemented. |
 
 ## Important interpretation
