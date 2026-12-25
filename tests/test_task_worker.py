@@ -253,3 +253,96 @@ def test_task_store_migrates_existing_database_for_subfunction_id(tmp_path):
         prompt="new", provider="fake", model="small", subfunction_id="ORC-0003"
     )
     assert created["subfunction_id"] == "ORC-0003"
+
+
+def test_every_worker_attempt_is_persisted_with_result(tmp_path):
+    store, worker = make_worker(tmp_path / "run-history.db")
+    task = store.create_task(
+        prompt="hello", provider="fake", model="small", max_attempts=2
+    )
+
+    completed = worker.run_task(task["task_id"])
+    assert completed["status"] == "succeeded"
+
+    runs = store.list_task_runs(task["task_id"])
+    assert len(runs) == 1
+    assert runs[0]["attempt_number"] == 1
+    assert runs[0]["status"] == "succeeded"
+    assert runs[0]["provider"] == "fake"
+    assert runs[0]["model"] == "small"
+    assert runs[0]["result"] == "done:hello"
+    assert runs[0]["error"] is None
+    assert runs[0]["started_at"]
+    assert runs[0]["ended_at"]
+
+
+def test_transient_retries_are_kept_as_separate_run_records(tmp_path):
+    store, worker = make_worker(tmp_path / "retry-run-history.db", flaky=True)
+    task = store.create_task(
+        prompt="hello", provider="fake", model="small", max_attempts=2
+    )
+
+    first = worker.run_once()
+    assert first["status"] == "queued"
+    second = worker.run_once()
+    assert second["status"] == "succeeded"
+
+    runs = store.list_task_runs(task["task_id"])
+    assert [run["attempt_number"] for run in runs] == [2, 1]
+    assert [run["status"] for run in runs] == ["succeeded", "retried"]
+    assert runs[1]["error"] == "ProviderUnavailable"
+
+
+def test_expired_running_attempt_is_saved_as_abandoned(tmp_path):
+    store = TaskStore(tmp_path / "abandoned-run-history.db")
+    task = store.create_task(
+        prompt="hello", provider="fake", model="small", max_attempts=2
+    )
+    first = store.claim_task(task["task_id"], lease_seconds=60)
+
+    with sqlite3.connect(store.database_path) as connection:
+        connection.execute(
+            "UPDATE tasks SET lease_expires_at = '2000-01-01T00:00:00.000Z' "
+            "WHERE task_id = ?", (task["task_id"],)
+        )
+
+    second = store.claim_task(task["task_id"], lease_seconds=60)
+    assert second is not None
+    assert second["lease_token"] != first["lease_token"]
+    runs = store.list_task_runs(task["task_id"])
+    assert len(runs) == 2
+    assert runs[1]["status"] == "running"
+    assert runs[1]["attempt_number"] == 2
+    assert runs[0]["status"] == "abandoned"
+    assert runs[0]["error"] == "WorkerLeaseExpired"
+
+
+def test_task_run_history_is_scoped_to_owner_and_tenant(tmp_path):
+    store = TaskStore(tmp_path / "scoped-run-history.db")
+    personal = store.create_task(
+        prompt="p", provider="fake", model="small", owner_user_id="user-a"
+    )
+    tenant = store.create_task(
+        prompt="t", provider="fake", model="small",
+        tenant_id="org-a", owner_user_id="user-a",
+    )
+    personal_claim = store.claim_task(personal["task_id"])
+    store.set_task_state(
+        personal["task_id"], "succeeded", result="personal-result",
+        lease_token=personal_claim["lease_token"],
+    )
+    tenant_claim = store.claim_task(tenant["task_id"])
+    store.set_task_state(
+        tenant["task_id"], "succeeded", result="tenant-result",
+        lease_token=tenant_claim["lease_token"],
+    )
+
+    assert store.list_task_runs(
+        personal["task_id"], owner_user_id="user-b"
+    ) == []
+    assert store.list_task_runs(
+        tenant["task_id"], tenant_id="org-b"
+    ) == []
+    assert store.list_task_runs(
+        tenant["task_id"], tenant_id="org-a"
+    )[0]["result"] == "tenant-result"
