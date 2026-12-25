@@ -36,20 +36,26 @@ class TaskStore:
                     result TEXT,
                     error TEXT,
                     created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
-                    updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+                    updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+                    owner_user_id TEXT
                 )
             """)
             columns = {row["name"] for row in connection.execute("PRAGMA table_info(tasks)")}
-            for name, declaration in (("result", "TEXT"), ("error", "TEXT"), ("updated_at", "TEXT"), ("tenant_id", "TEXT")):
+            for name, declaration in (("result", "TEXT"), ("error", "TEXT"), ("updated_at", "TEXT"), ("tenant_id", "TEXT"), ("owner_user_id", "TEXT")):
                 if name not in columns:
                     connection.execute(f"ALTER TABLE tasks ADD COLUMN {name} {declaration}")
 
-    def create_task(self, *, prompt: str, provider: str, model: str, tenant_id: str | None = None) -> dict[str, Any]:
+    def create_task(
+        self, *, prompt: str, provider: str, model: str,
+        tenant_id: str | None = None, owner_user_id: str | None = None,
+    ) -> dict[str, Any]:
         task_id = str(uuid4())
         with self._lock, self._connect() as connection:
             connection.execute(
-                "INSERT INTO tasks(task_id, prompt, provider, model, status, tenant_id) VALUES (?, ?, ?, ?, 'queued', ?)",
-                (task_id, prompt, provider, model, tenant_id),
+                """INSERT INTO tasks
+                   (task_id, prompt, provider, model, status, tenant_id, owner_user_id)
+                   VALUES (?, ?, ?, ?, 'queued', ?, ?)""",
+                (task_id, prompt, provider, model, tenant_id, owner_user_id),
             )
             row = connection.execute("SELECT * FROM tasks WHERE task_id = ?", (task_id,)).fetchone()
         return dict(row)
@@ -112,18 +118,41 @@ class TaskStore:
             row = connection.execute("SELECT * FROM tasks WHERE task_id = ?", (task_id,)).fetchone()
         return dict(row)
 
-    def list_tasks(self, limit: int = 50, *, tenant_id: str | None = None) -> list[dict[str, Any]]:
+    def list_tasks(
+        self, limit: int = 50, *, tenant_id: str | None = None,
+        owner_user_id: str | None = None,
+    ) -> list[dict[str, Any]]:
+        clauses: list[str] = []
+        parameters: list[Any] = []
+        if tenant_id is not None:
+            clauses.append("tenant_id = ?")
+            parameters.append(tenant_id)
+        if owner_user_id is not None:
+            clauses.append("owner_user_id = ?")
+            parameters.append(owner_user_id)
+        where = f" WHERE {' AND '.join(clauses)}" if clauses else ""
+        parameters.append(limit)
         with self._lock, self._connect() as connection:
-            if tenant_id is None:
-                rows = connection.execute("SELECT * FROM tasks ORDER BY created_at DESC, task_id DESC LIMIT ?", (limit,)).fetchall()
-            else:
-                rows = connection.execute("SELECT * FROM tasks WHERE tenant_id = ? ORDER BY created_at DESC, task_id DESC LIMIT ?", (tenant_id, limit)).fetchall()
+            rows = connection.execute(
+                f"SELECT * FROM tasks{where} ORDER BY created_at DESC, task_id DESC LIMIT ?",
+                parameters,
+            ).fetchall()
         return [dict(row) for row in rows]
 
-    def get_task(self, task_id: str, *, tenant_id: str | None = None) -> dict[str, Any] | None:
+    def get_task(
+        self, task_id: str, *, tenant_id: str | None = None,
+        owner_user_id: str | None = None,
+    ) -> dict[str, Any] | None:
+        clauses = ["task_id = ?"]
+        parameters: list[Any] = [task_id]
+        if tenant_id is not None:
+            clauses.append("tenant_id = ?")
+            parameters.append(tenant_id)
+        if owner_user_id is not None:
+            clauses.append("owner_user_id = ?")
+            parameters.append(owner_user_id)
         with self._lock, self._connect() as connection:
-            if tenant_id is None:
-                row = connection.execute("SELECT * FROM tasks WHERE task_id = ?", (task_id,)).fetchone()
-            else:
-                row = connection.execute("SELECT * FROM tasks WHERE task_id = ? AND tenant_id = ?", (task_id, tenant_id)).fetchone()
+            row = connection.execute(
+                f"SELECT * FROM tasks WHERE {' AND '.join(clauses)}", parameters
+            ).fetchone()
         return dict(row) if row else None
