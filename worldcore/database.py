@@ -40,7 +40,8 @@ class TaskStore:
                     owner_user_id TEXT,
                     attempt_count INTEGER NOT NULL DEFAULT 0,
                     max_attempts INTEGER NOT NULL DEFAULT 3,
-                    lease_expires_at TEXT
+                    lease_expires_at TEXT,
+                    lease_token TEXT
                 )
             """)
             columns = {row["name"] for row in connection.execute("PRAGMA table_info(tasks)")}
@@ -49,7 +50,7 @@ class TaskStore:
                 ("tenant_id", "TEXT"), ("owner_user_id", "TEXT"),
                 ("attempt_count", "INTEGER NOT NULL DEFAULT 0"),
                 ("max_attempts", "INTEGER NOT NULL DEFAULT 3"),
-                ("lease_expires_at", "TEXT"),
+                ("lease_expires_at", "TEXT"), ("lease_token", "TEXT"),
             ):
                 if name not in columns:
                     connection.execute(f"ALTER TABLE tasks ADD COLUMN {name} {declaration}")
@@ -86,6 +87,7 @@ class TaskStore:
                     status = CASE WHEN attempt_count >= max_attempts THEN 'failed' ELSE 'queued' END,
                     error = CASE WHEN attempt_count >= max_attempts THEN 'WorkerLeaseExpired' ELSE NULL END,
                     lease_expires_at = NULL,
+                    lease_token = NULL,
                     updated_at = {now}
                     WHERE status = 'running' AND (
                         (lease_expires_at IS NOT NULL AND lease_expires_at <= {now})
@@ -105,14 +107,16 @@ class TaskStore:
                 ).fetchone()
             if row is None:
                 return None
+            lease_token = str(uuid4())
             claimed = connection.execute(
                 f"""UPDATE tasks SET status = 'running',
                     attempt_count = attempt_count + 1,
                     lease_expires_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now', ?),
+                    lease_token = ?,
                     error = NULL,
                     updated_at = {now}
                     WHERE task_id = ? AND status = 'queued'""",
-                (f"+{lease_seconds} seconds", row["task_id"]),
+                (f"+{lease_seconds} seconds", lease_token, row["task_id"]),
             )
             if claimed.rowcount != 1:
                 return None
@@ -121,7 +125,9 @@ class TaskStore:
             ).fetchone()
         return dict(task)
 
-    def retry_task(self, task_id: str, *, error: str) -> dict[str, Any] | None:
+    def retry_task(
+        self, task_id: str, *, error: str, lease_token: str | None = None
+    ) -> dict[str, Any] | None:
         """Requeue a failed transient attempt while the durable attempt budget remains."""
         with self._lock, self._connect() as connection:
             connection.execute("BEGIN IMMEDIATE")
@@ -130,9 +136,10 @@ class TaskStore:
                     status = CASE WHEN attempt_count < max_attempts THEN 'queued' ELSE 'failed' END,
                     error = ?,
                     lease_expires_at = NULL,
+                    lease_token = NULL,
                     updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
-                    WHERE task_id = ? AND status = 'running'""",
-                (error, task_id),
+                    WHERE task_id = ? AND status = 'running' AND lease_token IS ?""",
+                (error, task_id, lease_token),
             )
             row = connection.execute(
                 "SELECT * FROM tasks WHERE task_id = ?", (task_id,)
@@ -140,7 +147,8 @@ class TaskStore:
         return dict(row) if row else None
 
     def set_task_state(
-        self, task_id: str, status: str, *, result: str | None = None, error: str | None = None
+        self, task_id: str, status: str, *, result: str | None = None,
+        error: str | None = None, lease_token: str | None = None
     ) -> dict[str, Any] | None:
         transitions = {"succeeded": "running", "failed": "running"}
         if status not in transitions:
@@ -159,10 +167,10 @@ class TaskStore:
                 return None
             cursor = connection.execute(
                 """UPDATE tasks SET status = ?, result = ?, error = ?,
-                   lease_expires_at = NULL,
+                   lease_expires_at = NULL, lease_token = NULL,
                    updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
-                   WHERE task_id = ? AND status = ?""",
-                (status, result, error, task_id, expected),
+                   WHERE task_id = ? AND status = ? AND lease_token IS ?""",
+                (status, result, error, task_id, expected, lease_token),
             )
             if cursor.rowcount != 1:
                 return None
