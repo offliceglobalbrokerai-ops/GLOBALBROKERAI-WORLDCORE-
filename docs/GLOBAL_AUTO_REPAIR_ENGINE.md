@@ -10,7 +10,7 @@ Repository-wide module diagnostics for GLOBALBROKERAI – WORLD CORE X.
 - Runs only discovered pytest files, using an argument array (never a shell command).
 - Supports one-module and whole-repository test passes.
 - Supports trusted, explicitly registered repair adapters with declared write targets.
-- Creates a backup before repair, verifies the repair, and rolls back on failure.
+- Saves a source baseline only after syntax checks and the component tests pass.\n- Can restore a broken module from that previously passing baseline.\n- Creates a backup before repair, verifies the repair, and rolls back on failure.
 - Reports components without tests as **UNVERIFIED**, not as passing.
 - Never changes source files unless an application-owned repair adapter is registered.
 
