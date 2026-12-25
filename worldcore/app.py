@@ -138,12 +138,12 @@ class IntelligenceAgentCreate(BaseModel):
 class ApprovalCreate(BaseModel):
     action: str = Field(min_length=1, max_length=200)
     payload: dict[str, object] = Field(default_factory=dict)
-    requested_by: str = Field(min_length=1, max_length=200)
+    requested_by: str = Field(default="", max_length=200)
 
 
 class ApprovalDecision(BaseModel):
     decision: str = Field(pattern="^(approved|rejected)$")
-    decided_by: str = Field(min_length=1, max_length=200)
+    decided_by: str = Field(default="", max_length=200)
     note: str = Field(default="", max_length=2000)
 
 
