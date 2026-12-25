@@ -6,8 +6,10 @@ application does not start threads, background jobs, or external services.
 
 A worker atomically claims one queued task using a SQLite write transaction,
 routes only to the provider named in the task, and persists the result or a
-sanitized exception class. Claims carry a durable lease and increment an attempt
-counter. Expired claims are recovered on the next claim operation; tasks that
+sanitized exception class. Claims carry a durable lease, a unique fencing token and an incremented attempt
+counter. Completion and retry writes must present the current token, preventing an
+expired worker from overwriting a newer worker's result. Expired claims are
+recovered on the next claim operation; tasks that
 exhaust their configured attempt budget become failed with
 `WorkerLeaseExpired`. The default budget is three attempts, configurable per
 task from one to ten.
