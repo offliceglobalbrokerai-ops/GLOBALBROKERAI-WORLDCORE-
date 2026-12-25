@@ -67,7 +67,8 @@ def test_records_are_tenant_and_function_scoped():
     runtime = AIOrchestratorBatchRuntime(":memory:")
     try:
         created = runtime.execute(
-            "ai_orchestrator.007.002", {"data": {"note": "alpha"}}, "tenant-a"
+            "ai_orchestrator.007.002",
+            {"content": "alpha note", "data": {"note": "alpha"}}, "tenant-a"
         )
         record_id = created["result"]["record_id"]
         found = runtime.execute("ai_orchestrator.007.003", {"record_id": record_id}, "tenant-a")
@@ -100,7 +101,7 @@ def test_payload_and_tenant_validation():
         with pytest.raises(ValueError):
             runtime.execute("ai_orchestrator.005.001", {}, "")
         with pytest.raises(KeyError):
-            runtime.execute("ai_orchestrator.009.001", {})
+            runtime.execute("ai_orchestrator.009.001", {}, "tenant-a")
     finally:
         runtime.close()
 
