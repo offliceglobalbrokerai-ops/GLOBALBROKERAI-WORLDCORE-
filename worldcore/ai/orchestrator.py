@@ -65,6 +65,30 @@ class AIOrchestrator:
             raise SubfunctionNotReady(f"{subfunction_id} is {item['status']}; verified evidence is required")
         return item
 
+    def register_subfunction_handler(self, subfunction_id: str, handler: object) -> None:
+        """Register trusted application code for one catalogue entry."""
+        from worldcore.ai.handler_registry import SubfunctionHandlerRegistry
+
+        registry = getattr(self, "_handler_registry", None)
+        if registry is None:
+            registry = SubfunctionHandlerRegistry(self)
+            self._handler_registry = registry
+        registry.register(subfunction_id, handler)
+
+    def available_subfunction_handlers(self) -> tuple[str, ...]:
+        registry = getattr(self, "_handler_registry", None)
+        return registry.available() if registry is not None else ()
+
+    def execute_subfunction(self, subfunction_id: str, payload: dict[str, object]) -> dict[str, object]:
+        """Execute one allowlisted handler after checking current verified evidence."""
+        from worldcore.ai.handler_registry import SubfunctionHandlerRegistry
+
+        registry = getattr(self, "_handler_registry", None)
+        if registry is None:
+            registry = SubfunctionHandlerRegistry(self)
+            self._handler_registry = registry
+        return registry.execute(subfunction_id, payload)
+
     def register_provider(self, provider: AIProvider) -> None:
         if not provider.name or provider.name in self._providers:
             raise ValueError(f"Provider already registered or has an empty name: {provider.name!r}")
