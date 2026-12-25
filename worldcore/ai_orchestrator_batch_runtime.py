@@ -395,7 +395,7 @@ class AIOrchestratorBatchRuntime:
         parent = item["parent_function_id"]
         action = item["action_index"]
         record_id = payload.get("record_id")
-        record_type = parent.rsplit(".", 1)[-1]
+        record_type = item["group"]
         if action == 1:
             self._encode(payload)
             return {"status": "validated", "valid": True, "record_id": record_id}
@@ -416,8 +416,8 @@ class AIOrchestratorBatchRuntime:
                 return {"status": "needs_input", "required": ["record_id"]}
             with self._connect() as db:
                 row = db.execute("""SELECT * FROM ai_orchestrator_batch_records
-                    WHERE tenant_id=? AND parent_id=? AND record_id=?""",
-                    (tenant,parent,record_id)).fetchone()
+                    WHERE tenant_id=? AND parent_id=? AND record_id=? AND record_type=?""",
+                    (tenant,parent,record_id,record_type)).fetchone()
                 if row is None:
                     raise KeyError("Record not found in this tenant")
                 if action == 5:
@@ -426,14 +426,25 @@ class AIOrchestratorBatchRuntime:
                     db.execute(
                         """UPDATE ai_orchestrator_batch_records
                            SET payload_json=?, updated_at=?
-                        WHERE tenant_id=? AND parent_id=? AND record_id=?""",
-                        (encoded,_now(),tenant,parent,record_id))
+                        WHERE tenant_id=? AND parent_id=? AND record_id=? AND record_type=?""",
+                        (encoded,_now(),tenant,parent,record_id,record_type))
                     return {"status":"updated","record_id":record_id}
                 if action in (6,7,8,9):
                     new_state = {6:"planned",7:"paused",8:"active",9:"cancelled"}[action]
+                    allowed = {
+                        "registered": {"planned", "paused", "active", "cancelled"},
+                        "planned": {"active", "paused", "cancelled"},
+                        "paused": {"active", "cancelled"},
+                        "active": {"paused", "cancelled"},
+                        "cancelled": set(),
+                    }
+                    if new_state not in allowed.get(row["status"], set()):
+                        raise ValueError(
+                            f"Invalid status transition: {row['status']} -> {new_state}"
+                        )
                     db.execute("""UPDATE ai_orchestrator_batch_records SET status=?,updated_at=?
-                        WHERE tenant_id=? AND parent_id=? AND record_id=?""",
-                        (new_state,_now(),tenant,parent,record_id))
+                        WHERE tenant_id=? AND parent_id=? AND record_id=? AND record_type=?""",
+                        (new_state,_now(),tenant,parent,record_id,record_type))
                     return {"status":new_state,"record_id":record_id}
                 record = self._decode(row)
                 if action == 18:
@@ -450,10 +461,17 @@ class AIOrchestratorBatchRuntime:
         if action == 4 or action == 15:
             with self._connect() as db:
                 rows = db.execute("""SELECT * FROM ai_orchestrator_batch_records
-                    WHERE tenant_id=? AND parent_id=? ORDER BY created_at DESC LIMIT ?""",
-                    (tenant,parent,min(max(int(payload.get("limit",100)),1),500))).fetchall()
+                    WHERE tenant_id=? AND parent_id=? AND record_type=?
+                    ORDER BY created_at DESC LIMIT ?""",
+                    (tenant,parent,record_type,min(max(int(payload.get("limit",100)),1),500))).fetchall()
             if action == 15:
-                return {"status":"metrics","count":len(rows)}
+                with self._connect() as db:
+                    count = db.execute(
+                        "SELECT COUNT(*) FROM ai_orchestrator_batch_records "
+                        "WHERE tenant_id=? AND parent_id=? AND record_type=?",
+                        (tenant,parent,record_type),
+                    ).fetchone()[0]
+                return {"status":"metrics","count":count,"domain":record_type}
             return {"status":"listed","records":[self._decode(row) for row in rows]}
         if action in (10,11,12,13,14,16,17,20):
             # Planning, policy, routing, simulation and tool execution are advisory/preflight only.
