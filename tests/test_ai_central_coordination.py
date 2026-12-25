@@ -83,7 +83,7 @@ def test_task_subfunction_creates_and_lists_persisted_task(runtime):
     created = runtime.execute(
         "001.301",
         action="create",
-        payload={"prompt": "hello", "provider": "local-test", "model": "tiny"},
+        payload={"prompt": "hello", "provider": "local-test", "model": "tiny", "tenant_id": "user-1"},
     )
     listed = runtime.execute("001.301", action="list", payload={"tenant_id": "user-1"})
     assert created["status"] == "queued"
