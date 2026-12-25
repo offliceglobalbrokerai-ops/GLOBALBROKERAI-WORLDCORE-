@@ -341,6 +341,11 @@ def create_app(
                 detail="Configure WORLDCORE_API_TOKEN before changing subfunction evidence",
             )
         supplied = request.headers.get("authorization", "")
+        if not supplied:
+            raise HTTPException(
+                status_code=401, detail="Administrator token required",
+                headers={"WWW-Authenticate": "Bearer"},
+            )
         if not hmac.compare_digest(supplied, f"Bearer {admin_token}"):
             raise HTTPException(status_code=403, detail="Administrator token required")
         try:
