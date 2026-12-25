@@ -150,6 +150,10 @@ committed to the repository or stored by the connector.
 Configure each connector through process environment variables. The connector
 identifier is lowercase and becomes uppercase in the variable names:
 
+A placeholder configuration for GitHub, Microsoft Graph, Google APIs and Slack
+is provided in `examples/omega_external_connectors.env.example`; it contains no
+credentials and must be copied into the host environment, not committed with tokens.
+
 ```sh
 WORLDCORE_CONNECTOR_GITHUB_BASE_URL=https://api.github.com
 WORLDCORE_CONNECTOR_GITHUB_ALLOWED_HOSTS=api.github.com
