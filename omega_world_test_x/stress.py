@@ -53,10 +53,7 @@ def run_registry_stress(
                 active -= 1
 
     tracing_was_active = tracemalloc.is_tracing()
-    baseline_peak = 0
-    if tracing_was_active:
-        _, baseline_peak = tracemalloc.get_traced_memory()
-    else:
+    if not tracing_was_active:
         tracemalloc.start()
 
     started = perf_counter()
@@ -64,11 +61,9 @@ def run_registry_stress(
         with ThreadPoolExecutor(max_workers=workers) as pool:
             results = list(pool.map(lookup, range(iterations)))
         elapsed = perf_counter() - started
+        # When tracing was already active, this is the process-wide peak;
+        # the flag in the report makes that scope explicit.
         _, peak_memory = tracemalloc.get_traced_memory()
-        # If another component owns tracemalloc, report only growth beyond its
-        # pre-existing peak and leave its tracing session untouched.
-        if tracing_was_active:
-            peak_memory = max(0, peak_memory - baseline_peak)
     finally:
         if not tracing_was_active:
             tracemalloc.stop()
@@ -88,4 +83,5 @@ def run_registry_stress(
         "latency_p95_ms": round(p95 * 1000, 4),
         "latency_max_ms": round(max(latencies) * 1000, 4),
         "peak_traced_memory_bytes": peak_memory,
+        "tracemalloc_preexisting": int(tracing_was_active),
     }
