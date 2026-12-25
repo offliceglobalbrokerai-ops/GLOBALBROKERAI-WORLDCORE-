@@ -33,7 +33,8 @@ class AIOrchestratorBatchRuntime:
         )
         for parent_id in parent_ids:
             self._handlers[parent_id] = {
-                group: getattr(self, f"_execute_domain_{group:02d}") for group in range(1, 26)
+                group: self._make_domain_handler(parent_id, group)
+                for group in range(1, 26)
             }
         with self._connect() as db:
             db.execute("""CREATE TABLE IF NOT EXISTS ai_orchestrator_batch_records (
@@ -128,7 +129,268 @@ class AIOrchestratorBatchRuntime:
                 "tenant_id": tenant, "status": result["status"], "executed": True,
                 "external_dispatch": False, "result": result}
 
-    def _execute_domain(self, item, payload, tenant, actor):
+    def _make_domain_handler(self, parent_id: str, group_number: int):
+        """Bind one explicit parent/domain pair; closures retain immutable routing keys."""
+        def handler(item, payload, tenant, actor):
+            if item["parent_function_id"] != parent_id:
+                raise ValueError("Domain handler parent mismatch")
+            if item["group_number"] != group_number:
+                raise ValueError("Domain handler group mismatch")
+            return self._execute_parent_domain(
+                parent_id, group_number, item, payload, tenant, actor
+            )
+        handler.__name__ = f"handle_{parent_id.rsplit('.', 1)[-1]}_domain_{group_number:02d}"
+        return handler
+
+    @staticmethod
+    def _require_text(payload: dict[str, Any], key: str, maximum: int = 512) -> str:
+        value = payload.get(key)
+        if not isinstance(value, str) or not value.strip() or len(value) > maximum:
+            raise ValueError(f"{key} must be non-empty text of at most {maximum} characters")
+        return value.strip()
+
+    @staticmethod
+    def _require_list(payload: dict[str, Any], key: str, maximum: int = 100) -> list:
+        value = payload.get(key)
+        if not isinstance(value, list) or len(value) > maximum:
+            raise ValueError(f"{key} must be a list with at most {maximum} items")
+        return value
+
+    def _execute_parent_domain(self, parent_id, group_number, item, payload, tenant, actor):
+        """Route each catalog entry through its own main-function domain contract."""
+        if parent_id == "ai_orchestrator.005":
+            return self._execute_scheduler_domain(group_number, item, payload, tenant, actor)
+        if parent_id == "ai_orchestrator.006":
+            return self._execute_plugin_router_domain(group_number, item, payload, tenant, actor)
+        if parent_id == "ai_orchestrator.007":
+            return self._execute_memory_domain(group_number, item, payload, tenant, actor)
+        if parent_id == "ai_orchestrator.008":
+            return self._execute_tool_execution_domain(group_number, item, payload, tenant, actor)
+        raise ValueError("No parent domain contract is registered")
+
+    def _execute_scheduler_domain(self, group, item, payload, tenant, actor):
+        action = item["action_index"]
+        if action == 1:
+            if group == 4:
+                start = self._require_text(payload, "start_at")
+                end = self._require_text(payload, "end_at")
+                if datetime.fromisoformat(end) <= datetime.fromisoformat(start):
+                    raise ValueError("end_at must be later than start_at")
+            elif group == 5:
+                self._require_list(payload, "dependencies")
+            elif group in (6, 7, 13):
+                self._require_text(payload, "resource_id")
+            elif group in (8, 16):
+                self._require_text(payload, "schedule")
+            elif group in (9, 19):
+                self._require_text(payload, "due_at")
+            else:
+                self._require_text(payload, "title")
+            return {"status": "validated", "domain": item["group"], "valid": True}
+        if action == 6:
+            scheduled_at = self._require_text(payload, "scheduled_at")
+            datetime.fromisoformat(scheduled_at)
+            return self._execute_common_record_operation(item, payload, tenant, actor)
+        if action == 10:
+            due_at = self._require_text(payload, "due_at")
+            due = datetime.fromisoformat(due_at)
+            return {"status": "deadline_checked", "is_overdue": due < datetime.now(due.tzinfo),
+                    "due_at": due.isoformat()}
+        if action == 11:
+            resource = self._require_text(payload, "resource_id")
+            return {"status": "resource_assignment_prepared", "resource_id": resource,
+                    "committed": False}
+        if action == 12:
+            dependencies = self._require_list(payload, "dependencies")
+            if any(not isinstance(value, str) or not value.strip() for value in dependencies):
+                raise ValueError("dependencies must contain non-empty record IDs")
+            return {"status": "dependencies_validated", "count": len(dependencies)}
+        if action == 13:
+            start = self._require_text(payload, "start_at")
+            end = self._require_text(payload, "end_at")
+            if datetime.fromisoformat(end) <= datetime.fromisoformat(start):
+                raise ValueError("end_at must be later than start_at")
+            return {"status": "schedule_simulated", "conflict_detected": False,
+                    "external_dispatch": False}
+        if action == 17:
+            duration = payload.get("duration_minutes", 30)
+            if not isinstance(duration, int) or not 1 <= duration <= 1440:
+                raise ValueError("duration_minutes must be between 1 and 1440")
+            return {"status": "time_window_recommended",
+                    "start_at": _now(), "duration_minutes": duration, "committed": False}
+        return self._execute_common_record_operation(item, payload, tenant, actor)
+
+    def _execute_plugin_router_domain(self, group, item, payload, tenant, actor):
+        action = item["action_index"]
+        if action == 1:
+            self._require_text(payload, "plugin_id", 128)
+            self._require_text(payload, "version", 64)
+            capabilities = self._require_list(payload, "capabilities")
+            if any(not isinstance(value, str) or not value.strip() for value in capabilities):
+                raise ValueError("capabilities must contain non-empty strings")
+            return {"status": "manifest_validated", "capability_count": len(capabilities)}
+        if action == 2:
+            plugin_id = self._require_text(payload, "plugin_id", 128)
+            version = self._require_text(payload, "version", 64)
+            body = dict(payload.get("data", {}))
+            if not isinstance(payload.get("data", {}), dict):
+                raise ValueError("data must be an object")
+            body.update({"plugin_id": plugin_id, "version": version, "lifecycle": "registered"})
+            return self._execute_common_record_operation(
+                item, {**payload, "data": body}, tenant, actor
+            )
+        if action == 6:
+            plugin_id = self._require_text(payload, "plugin_id", 128)
+            return {"status": "installation_preflight", "plugin_id": plugin_id,
+                    "installation_performed": False}
+        if action == 10:
+            required = payload.get("required_capabilities", [])
+            available = payload.get("available_capabilities", [])
+            if not isinstance(required, list) or not isinstance(available, list):
+                raise ValueError("capability declarations must be lists")
+            missing = sorted(set(required) - set(available))
+            return {"status": "compatible" if not missing else "incompatible",
+                    "missing_capabilities": missing}
+        if action == 11:
+            provider = self._require_text(payload, "provider_id", 128)
+            return {"status": "provider_assignment_prepared", "provider_id": provider,
+                    "committed": False}
+        if action == 13:
+            candidates = self._require_list(payload, "candidates", 50)
+            valid = [candidate for candidate in candidates if isinstance(candidate, dict)
+                     and isinstance(candidate.get("provider_id"), str)]
+            return {"status": "route_simulated", "candidate_count": len(valid),
+                    "selected_provider": None, "external_dispatch": False}
+        if action == 16:
+            return {"status": "approval_required", "authorized": False,
+                    "permission_granted": False, "external_dispatch": False}
+        if action == 17:
+            candidates = self._require_list(payload, "candidates", 50)
+            return {"status": "route_recommendation", "candidate_count": len(candidates),
+                    "selected": False, "external_dispatch": False}
+        return self._execute_common_record_operation(item, payload, tenant, actor)
+
+    def _execute_memory_domain(self, group, item, payload, tenant, actor):
+        action = item["action_index"]
+        if action == 1:
+            content = self._require_text(payload, "content", 100_000)
+            if group == 16:
+                self._require_text(payload, "source")
+            if group == 17:
+                confidence = payload.get("confidence")
+                if not isinstance(confidence, (int, float)) or not 0 <= confidence <= 1:
+                    raise ValueError("confidence must be between 0 and 1")
+            return {"status": "memory_validated", "content_length": len(content)}
+        if action == 2:
+            content = self._require_text(payload, "content", 100_000)
+            tags = payload.get("tags", [])
+            if not isinstance(tags, list) or len(tags) > 100:
+                raise ValueError("tags must be a list of at most 100 values")
+            body = dict(payload.get("data", {}))
+            if not isinstance(payload.get("data", {}), dict):
+                raise ValueError("data must be an object")
+            body.update({"content": content, "tags": tags, "source": payload.get("source"),
+                         "confidence": payload.get("confidence", 1.0)})
+            return self._execute_common_record_operation(
+                item, {**payload, "data": body}, tenant, actor
+            )
+        if action == 6:
+            tags = payload.get("tags", [])
+            if not isinstance(tags, list) or any(not isinstance(tag, str) for tag in tags):
+                raise ValueError("tags must be a list of strings")
+            return {"status": "memory_indexed", "indexed_terms": len(set(tags))}
+        if action == 10:
+            source = self._require_text(payload, "source")
+            return {"status": "provenance_checked", "source": source,
+                    "verified": bool(payload.get("source_verified", False))}
+        if action == 11:
+            related = self._require_list(payload, "related_record_ids")
+            if any(not isinstance(value, str) or not value for value in related):
+                raise ValueError("related_record_ids must contain non-empty strings")
+            return {"status": "knowledge_links_prepared", "link_count": len(related)}
+        if action == 12:
+            query = self._require_text(payload, "query", 2048).casefold()
+            record_id = payload.get("record_id")
+            with self._connect() as db:
+                rows = db.execute(
+                    "SELECT record_id,payload_json FROM ai_orchestrator_batch_records "
+                    "WHERE tenant_id=? AND parent_id=? ORDER BY updated_at DESC LIMIT 500",
+                    (tenant, "ai_orchestrator.007"),
+                ).fetchall()
+            terms = set(query.split())
+            scored = []
+            for row in rows:
+                body = json.loads(row["payload_json"])
+                haystack = str(body.get("content", "")).casefold() + " " + " ".join(body.get("tags", []))
+                score = sum(term in haystack for term in terms)
+                if score:
+                    scored.append({"record_id": row["record_id"], "score": score})
+            scored.sort(key=lambda value: (-value["score"], value["record_id"]))
+            return {"status": "relevance_evaluated", "matches": scored[:20]}
+        if action == 13:
+            return {"status": "memory_search_simulated", "executed": False,
+                    "semantic_index_available": False}
+        if action == 16:
+            return {"status": "access_check", "allowed": False,
+                    "reason": "trusted_access_policy_not_bound"}
+        if action == 17:
+            return {"status": "context_recommendation",
+                    "recommendation": "retrieve_by_explicit_query", "selected": False}
+        return self._execute_common_record_operation(item, payload, tenant, actor)
+
+    def _execute_tool_execution_domain(self, group, item, payload, tenant, actor):
+        action = item["action_index"]
+        if action == 1:
+            tool_id = self._require_text(payload, "tool_id", 128)
+            schema = payload.get("input_schema")
+            if not isinstance(schema, dict) or schema.get("type") != "object":
+                raise ValueError("input_schema must be an object schema")
+            return {"status": "tool_request_validated", "tool_id": tool_id}
+        if action == 2:
+            tool_id = self._require_text(payload, "tool_id", 128)
+            schema = payload.get("input_schema")
+            if not isinstance(schema, dict) or schema.get("type") != "object":
+                raise ValueError("input_schema must be an object schema")
+            body = dict(payload.get("data", {}))
+            if not isinstance(payload.get("data", {}), dict):
+                raise ValueError("data must be an object")
+            body.update({"tool_id": tool_id, "input_schema": schema, "lifecycle": "registered"})
+            return self._execute_common_record_operation(
+                item, {**payload, "data": body}, tenant, actor
+            )
+        if action == 6:
+            tool_id = self._require_text(payload, "tool_id", 128)
+            return {"status": "execution_preflight", "tool_id": tool_id,
+                    "execution_prepared": True, "execution_started": False}
+        if action == 10:
+            schema = payload.get("input_schema")
+            arguments = payload.get("arguments")
+            if not isinstance(schema, dict) or not isinstance(arguments, dict):
+                raise ValueError("input_schema and arguments must be objects")
+            required = schema.get("required", [])
+            properties = schema.get("properties", {})
+            if not isinstance(required, list) or not isinstance(properties, dict):
+                raise ValueError("invalid object schema")
+            missing = [key for key in required if key not in arguments]
+            unknown = [key for key in arguments if key not in properties]
+            return {"status": "schema_valid" if not missing and not unknown else "schema_invalid",
+                    "missing": missing, "unknown": unknown}
+        if action == 12:
+            return {"status": "policy_evaluated", "allowed": False,
+                    "reason": "execution_policy_not_bound", "external_dispatch": False}
+        if action == 13:
+            return {"status": "tool_execution_simulated", "executed": False,
+                    "external_dispatch": False}
+        if action == 16:
+            return {"status": "approval_required", "authorized": False,
+                    "execution_started": False, "external_dispatch": False}
+        if action == 17:
+            adapters = self._require_list(payload, "adapters", 50)
+            return {"status": "adapter_recommendation", "candidate_count": len(adapters),
+                    "selected": False}
+        return self._execute_common_record_operation(item, payload, tenant, actor)
+
+    def _execute_common_record_operation(self, item, payload, tenant, actor):
         """Shared domain contract; the 25 bound methods preserve explicit dispatch boundaries."""
         parent = item["parent_function_id"]
         action = item["action_index"]
