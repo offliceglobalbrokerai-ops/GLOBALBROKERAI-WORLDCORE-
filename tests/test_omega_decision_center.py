@@ -71,7 +71,7 @@ def test_approval_requires_verified_identity_and_scoped_provider(tmp_path):
     assert result['result']['identity_verified'] is True
     assert result['execution_authorized'] is False
     plan = runtime.execute('002.281', tenant_id='t', case_id='c',
-                           payload={'tasks': [{'task_id': 'approved-release'}]})
+                           payload={'approval_case_id': 'approval-1', 'tasks': [{'task_id': 'approved-release'}]})
     assert plan['result']['plan_created'] is True
 
 def test_critical_risk_is_blocked(tmp_path):
@@ -203,3 +203,96 @@ def test_in_memory_database_keeps_schema_and_state_across_connections():
     assert result['revision'] == 1
     assert runtime.store.get('memory-tenant', 'memory-case')['revision'] == 1
     assert runtime.store.verify_integrity()['valid'] is True
+
+
+def test_all_25_domain_groups_have_executable_contracts(tmp_path):
+    runtime = OmegaDecisionCenter(tmp_path / "all-groups.db")
+    cases = [
+        ("002.001", {"subject": "Decision", "owner": "operator", "source": "test"}, "registered"),
+        ("002.021", {"sources": [{"id": "s1"}], "facts": ["f1"]}, "data_complete"),
+        ("002.041", {"problem": "Delay", "causes": ["supplier"]}, "problem_statement"),
+        ("002.061", {"primary_goal": "Reduce delay", "metrics": [{"name": "days", "target": 2}]}, "measurable"),
+        ("002.081", {"options": [{"option_id": "a", "title": "A"}]}, "candidate_count"),
+        ("002.101", {"subject": "Choose", "options": [
+            {"option_id": "a", "title": "A", "impact": 4, "confidence": 0.9, "reversibility": 5, "risk": 1, "cost": 10, "evidence_refs": ["e:a"]},
+            {"option_id": "b", "title": "B", "impact": 3, "confidence": 0.8, "reversibility": 4, "risk": 2, "cost": 8, "evidence_refs": ["e:b"]},
+        ]}, "recommended_option_id"),
+        ("002.121", {"risks": [{"probability": 5, "severity": 5}]}, "risk_profile"),
+        ("002.141", {"baseline": 100}, "scenario_count"),
+        ("002.161", {"costs": [{"amount": 20}], "benefits": [{"amount": 35}]}, "net_value"),
+        ("002.181", {"tasks": [{"task_id": "t1", "duration": 4}]}, "total_duration"),
+        ("002.201", {"policy_checks": [{"passed": True}]}, "compliant"),
+        ("002.221", {"opinions": [{"position": "approve"}]}, "consensus"),
+        ("002.241", {"explanation": "Based on evidence"}, "human_decision_required"),
+        ("002.261", {"action": "prepare"}, "approval_state"),
+        ("002.281", {"tasks": [{"task_id": "t1"}]}, "plan_created"),
+        ("002.301", {"actual": {"quality": 80}, "targets": {"quality": 90}}, "deviations"),
+        ("002.321", {"changes": [{"field": "budget"}]}, "proposed_version"),
+        ("002.341", {}, "audit_events"),
+        ("002.361", {"expected_value": 10, "actual_value": 12}, "variance"),
+        ("002.381", {"integration_checks": [{"healthy": True}]}, "healthy_integrations"),
+        ("002.401", {"automation_rules": ["r1"], "triggers": ["t1"]}, "automation_eligible"),
+        ("002.421", {"exceptions": [{"severity": "critical"}]}, "escalation_required"),
+        ("002.441", {"cases": [{"case_id": "c1"}]}, "item_count"),
+        ("002.461", {"health_checks": [{"passed": True}]}, "healthy"),
+        ("002.481", {"metrics": [{"name": "latency", "value": 10}]}, "total_capabilities"),
+    ]
+    for function_id, payload, expected_key in cases:
+        result = runtime.execute(
+            function_id, tenant_id="all-groups", case_id=function_id, payload=payload
+        )
+        assert expected_key in result["result"], function_id
+        assert result["result"]["capability_id"] == function_id
+        assert result["execution_authorized"] is False
+
+
+def test_material_change_invalidates_prior_approval(tmp_path):
+    runtime = OmegaDecisionCenter(tmp_path / "approval-invalidation.db")
+
+    class ApprovalProvider:
+        def verify_approval(self, payload):
+            return {"verified": True, "approver_id": "reviewer-1",
+                    "scopes": ["omega:approval:approve"]}
+
+    runtime.bind_services({"approval_identity_provider": ApprovalProvider()})
+    approval = runtime.execute(
+        "002.261", tenant_id="t", case_id="c",
+        payload={"action": "approve", "approval_case_id": "approval-1"},
+    )
+    assert approval["result"]["approval_state"] == "approved"
+
+    change = runtime.execute(
+        "002.321", tenant_id="t", case_id="c",
+        payload={"changes": [{"field": "scope"}], "material_change": True},
+    )
+    assert change["state"]["approval_state"] == "pending"
+
+    plan = runtime.execute(
+        "002.281", tenant_id="t", case_id="c",
+        payload={"approval_case_id": "approval-1", "tasks": [{"task_id": "release"}]},
+    )
+    assert plan["result"]["plan_created"] is False
+    assert plan["result"]["status"] == "blocked_pending_approval"
+
+
+def test_nested_credentials_are_redacted_before_processing_and_evidence(tmp_path):
+    runtime = OmegaDecisionCenter(tmp_path / "redaction.db")
+    result = runtime.execute(
+        "002.028", tenant_id="t", case_id="c",
+        payload={"source": {"name": "provider", "api_token": "do-not-store"},
+                 "facts": ["public fact"]},
+    )
+    saved = runtime.store.get("t", "c")["state"]["last_input_summary"]["input"]
+    assert result["result"]["normalized_data"]["source"]["api_token"] == "[REDACTED]"
+    assert saved["source"]["api_token"] == "[REDACTED]"
+    assert "do-not-store" not in str(runtime.store.events("t", "c"))
+
+
+def test_runtime_rejects_reserved_identity_assertions_without_provider(tmp_path):
+    runtime = OmegaDecisionCenter(tmp_path / "reserved-identity.db")
+    with pytest.raises(PermissionError):
+        runtime.execute(
+            "002.261", tenant_id="t", case_id="c",
+            payload={"action": "approve", "_identity_verified": True,
+                     "_approver_id": "attacker"},
+        )
