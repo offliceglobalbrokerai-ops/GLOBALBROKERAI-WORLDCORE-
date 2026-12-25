@@ -176,11 +176,15 @@ class CentralCoordinationRuntime:
                 ),
                 "handler_registered": (
                     runtime is not None
-                    and item["group_number"] in runtime._handlers.get(item["parent_function_id"], {})
+                    and item["group_number"] in runtime._handlers.get(
+                        item["parent_function_id"], {}
+                    )
                 ),
                 "execution_available": (
                     runtime is not None
-                    and item["group_number"] in runtime._handlers.get(item["parent_function_id"], {})
+                    and item["group_number"] in runtime._handlers.get(
+                        item["parent_function_id"], {}
+                    )
                 ),
                 "external_dispatch_enabled": False,
             }
