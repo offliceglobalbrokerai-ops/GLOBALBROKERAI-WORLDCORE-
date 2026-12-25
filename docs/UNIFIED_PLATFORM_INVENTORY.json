@@ -1,0 +1,2097 @@
+{
+  "schema_version": "1.0.0",
+  "generated_at": "2026-12-25",
+  "repository": "offliceglobalbrokerai-ops/GLOBALBROKERAI-WORLDCORE-",
+  "default_branch": "main",
+  "integration_source_branch": "integration/globalbrokerai-unified-20261223",
+  "integration_source_sha": "3526016dd3710c51a9c01093b27aacd19cb0923b",
+  "new_integration_branch": "integration/worldcore-unified-tree-20261225",
+  "snapshot": {
+    "branch_count": 183,
+    "open_pull_request_count": 29,
+    "submodule_count": 11,
+    "main_tree_entries": 199,
+    "main_tree_truncated": false
+  },
+  "policies": {
+    "preserve_all_source_branches": true,
+    "preserve_submodule_repositories": true,
+    "no_deletions_for_cleanup": true,
+    "no_github_actions": true,
+    "free_core_local_first": true,
+    "unverified_is_not_done": true,
+    "merge_to_main_requires_test_and_security_gates": true
+  },
+  "status_legend": {
+    "verified": "implemented and locally validated with recorded evidence",
+    "awaiting_validation": "implementation exists but test evidence is missing",
+    "in_progress": "partial implementation exists",
+    "blocked": "known blocker prevents safe integration",
+    "planned": "not yet implemented",
+    "inventory_only": "discovered source; not yet merged or validated"
+  },
+  "branches": [
+    {
+      "name": "agents/agent-01-coordination-20261222",
+      "head_sha": "60533ced13d583ec8b19af6bf39d35110899bee5",
+      "category": "agent-workstream",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "agents/agent-02-kernel-security-20261222",
+      "head_sha": "4ea02fc35431c539c10d6d75ee10c788f21296c1",
+      "category": "agent-workstream",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "agents/agent-03-free-core-database-20261222",
+      "head_sha": "822982ba43cb948355297f709cf7d8692acb3e75",
+      "category": "agent-workstream",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "agents/agent-04-ai-orchestrator-20261222",
+      "head_sha": "00193de78049153d8d9f4448e8ea41be4c61c1e8",
+      "category": "agent-workstream",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "agents/agent-05-ai-personal-20261222",
+      "head_sha": "99709da74915748adda3f5ef89503c79a3d43b09",
+      "category": "agent-workstream",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "agents/agent-06-plugin-hub-20261222",
+      "head_sha": "a3c94a0b59a27c0df09ef6307c76f1a6e73f2bb0",
+      "category": "agent-workstream",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "agents/agent-07-pico-analytics-20261222",
+      "head_sha": "f248440faa84371a99a2a9604bfbcc164ceac654",
+      "category": "agent-workstream",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "agents/agent-08-jurisdictions-20261222",
+      "head_sha": "158a3cb539e86d45c30ffd4d23c2f4861b55c906",
+      "category": "agent-workstream",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "agents/agent-09-business-os-20261222",
+      "head_sha": "b50992b32d53de5d242a71c2bdac6dd9cd11759b",
+      "category": "agent-workstream",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "agents/agent-10-global-readiness-20261222",
+      "head_sha": "8f78b08830e8febd82c6e65ed70cad0b6679818d",
+      "category": "agent-workstream",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "agents/agent-11-identity-account-20261222",
+      "head_sha": "964249ec4044d88c0f973150e5c4fdbbc2a649fc",
+      "category": "agent-workstream",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "agents/agent-12-workspace-collaboration-20261222",
+      "head_sha": "da8b356a060a8699a70e31b77d2197f94d3b8bc0",
+      "category": "agent-workstream",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "agents/agent-13-files-storage-20261222",
+      "head_sha": "a4622c4ef026a494634f4177445f4067bfea49b5",
+      "category": "agent-workstream",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "agents/agent-14-api-developer-platform-20261222",
+      "head_sha": "23d862d698ac194c7c2f289602a33d04439f33ed",
+      "category": "agent-workstream",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "agents/agent-15-frontend-design-system-20261222",
+      "head_sha": "a9d12ddf39d55c611632ffdc079a90dbf9f52218",
+      "category": "agent-workstream",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "agents/agent-16-billing-entitlements-20261222",
+      "head_sha": "906c9e240149429b365a80495e4389513a60b11a",
+      "category": "agent-workstream",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "agents/agent-17-provider-marketplace-20261222",
+      "head_sha": "31530ed61639a99ce6773a7b0efbc1f4e88c9ccb",
+      "category": "agent-workstream",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "agents/agent-18-education-work-20261222",
+      "head_sha": "028152b07db54c5551f9670dc479b69af2c818c3",
+      "category": "agent-workstream",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "agents/agent-19-communications-notifications-20261222",
+      "head_sha": "d988b76cc5dbe7d25fcf97b52baf9aa7d34c46bc",
+      "category": "agent-workstream",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "agents/agent-20-qa-release-observability-20261222",
+      "head_sha": "4ee2ec65b555c66766f68afd1f3d65136fec627b",
+      "category": "agent-workstream",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "asia-bridge-business",
+      "head_sha": "d373a2f4dce75ed5b6ec636f8b2b68e7aad9e814",
+      "category": "business-commerce",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "audit/k1-sqlite-memory-fix",
+      "head_sha": "d9bcba6380a0da5d30dc00ad6dacb19557b1a02c",
+      "category": "quality-security-remediation",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "audit/whole-repository-free-core-safe",
+      "head_sha": "90af0e315d18cf9f13e8d2548ce1ec54c06002a9",
+      "category": "quality-security-remediation",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "docs/omniogen-home-20261224",
+      "head_sha": "a87901e99df16d1cdf8eaac4f60ba9c51b59fe19",
+      "category": "other-needs-classification",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "evolution/virtual-assistants-16",
+      "head_sha": "67cc02cefd4311b43db4a1b2f2d271286f32572f",
+      "category": "other-needs-classification",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "evolution/worker-01-coordinator",
+      "head_sha": "7772f4df53f1f99d89bff172c417717e92e662fb",
+      "category": "other-needs-classification",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "evolution/worker-02-baseline",
+      "head_sha": "7772f4df53f1f99d89bff172c417717e92e662fb",
+      "category": "other-needs-classification",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "evolution/worker-03-algorithm-optimization",
+      "head_sha": "7772f4df53f1f99d89bff172c417717e92e662fb",
+      "category": "other-needs-classification",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "feature/agent-fleet-20-registration-20261222",
+      "head_sha": "53463275d8da34be9aaa9952df549ec32d255638",
+      "category": "other-needs-classification",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "feature/agent-fleet-context-setup-20261222",
+      "head_sha": "17c4049a7a678a7eda367a7ad6ceacffb3b215d0",
+      "category": "other-needs-classification",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "feature/agent-task-ownership-x",
+      "head_sha": "22bee3247a5dbfe59e30e94a8769177ad4b22a22",
+      "category": "other-needs-classification",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "feature/ai-orchestrator-005-008-2000-integration",
+      "head_sha": "bf7dd80be79e92a9a82df4acf6ac5de845869654",
+      "category": "ai-orchestrator",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "feature/ai-orchestrator-009-012-2000-integration",
+      "head_sha": "bf7dd80be79e92a9a82df4acf6ac5de845869654",
+      "category": "ai-orchestrator",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "feature/ai-orchestrator-500-integration",
+      "head_sha": "1dc4beb79147c83083e7de49e1161ebe36597cc4",
+      "category": "ai-orchestrator",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "feature/ai-personal-business-x",
+      "head_sha": "f5351737c1b78341c949e83d82580e2dbbe08652",
+      "category": "ai-personal",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "feature/asia-world-core-x",
+      "head_sha": "1092d51ba477d407030ab39f6f1ca93ff4329844",
+      "category": "platform-integration",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "feature/asis-voice-x",
+      "head_sha": "4b9ef6dea08e376dfa81dc12d6eac9e2f79bb3ec",
+      "category": "ai-personal",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "feature/enterprise-kernel-foundation",
+      "head_sha": "a2c04a39429b82131ea743fb6cdfc73e03cd797d",
+      "category": "kernel-security",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "feature/freellmapi-claude-code-connector",
+      "head_sha": "a5c36d7bdf73824571a11d020bf375097ef0d153",
+      "category": "other-needs-classification",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "feature/global-homepage-x-20261223",
+      "head_sha": "cddb6f2ae9f7655e416b24ad60a3e52874b04758",
+      "category": "other-needs-classification",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "feature/globalbrokerai-main-landing-page-20261225",
+      "head_sha": "3e927eb63044c5921971d2bf1efefed1d1cdd25e",
+      "category": "other-needs-classification",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "feature/intelligence-ranked-discovery",
+      "head_sha": "28fef99ecdd85c1b71675f35c2f523d9314d97d2",
+      "category": "intelligence-pico",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "feature/k2-mfa-primitives",
+      "head_sha": "45b4c7d5c12b1b88181d2f5bffee052d070bb249",
+      "category": "other-needs-classification",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "feature/kernel-capability-serialization-20261223",
+      "head_sha": "549d6092d4fc5216808d81d0b3f1765fe3a2fbe1",
+      "category": "kernel-security",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "feature/kernel-productization",
+      "head_sha": "24860e452fb3f72fc02d28927ccf536c6ea9531f",
+      "category": "kernel-security",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "feature/kernel-release-assurance",
+      "head_sha": "c68e4bc3715f9cfe444f0c36e318ea2e37823126",
+      "category": "kernel-security",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "feature/kernel-tenant-isolation-x",
+      "head_sha": "3a6153518ab6145e41eab15d8ef07d3ca2829022",
+      "category": "kernel-security",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "feature/kernel-transactional-lifecycle",
+      "head_sha": "409810ede0c7f1356d52f235d05be82336d0537d",
+      "category": "kernel-security",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "feature/omega-central-brain",
+      "head_sha": "de368b146492c7085cc38d73a6cfe3ad0e209329",
+      "category": "omega",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "feature/omega-central-control-plane",
+      "head_sha": "12013a9888d6978fb2801d4fbd9d13198d91c083",
+      "category": "omega",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "feature/omega-decision-center-500-integration",
+      "head_sha": "1bc6c35a20ea0bdc359e06b1a24d21480d05fb06",
+      "category": "omega",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "feature/omega-execution-automation-500-pretest",
+      "head_sha": "eda15c63e628a996a70f711b7fdb62ec8d5aa97e",
+      "category": "omega",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "feature/omega-function-catalog-200",
+      "head_sha": "7b5e384e56792ec6d69757da1593d1b1e3131afe",
+      "category": "omega",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "feature/omega-governance-security-500-pretest",
+      "head_sha": "a5568d012b2e02148d6c2c988bed752b80e76ab0",
+      "category": "omega",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "feature/omega-omnishield-genesis-20261222",
+      "head_sha": "612b7b21d435ef1483e214b492dc1d1c148883bc",
+      "category": "omega",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "feature/omega-six-function-integration",
+      "head_sha": "77f4b24e6d5a9919bb54368cbcd824309b2f1df1",
+      "category": "omega",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "feature/omega-subfunction-batch-001-100",
+      "head_sha": "9dd13c4500b857d67647f12ae671bf39a30c870c",
+      "category": "omega",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "feature/quality-license-guard-x",
+      "head_sha": "c2663efb3a6c546c1e0d43fe1f972c1ecec3511b",
+      "category": "other-needs-classification",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "feature/test-engine-mvp",
+      "head_sha": "e401969563964f194da4d7be7b8913374cbd8025",
+      "category": "other-needs-classification",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "feature/world-core-x-registry",
+      "head_sha": "cb9aae7d15e5827350ce86993e88ab82e1b20dc0",
+      "category": "platform-integration",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "feature/world-plugin-hub-x-foundation",
+      "head_sha": "2d3c0ebd7717f8c3833f5a2ae0c4960fdf5e953b",
+      "category": "plugin-hub",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "feature/world-plugin-hub-x-stage-2",
+      "head_sha": "dcf224c2ea466d50efcd4a3eb85bf912d02c59ee",
+      "category": "plugin-hub",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "fix/kernel-foundation-restore-order",
+      "head_sha": "8093d19028042f9e94870fe87eeb8f31aeb85172",
+      "category": "kernel-security",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "fix/kernel-health-resilience",
+      "head_sha": "61027ed7dd83fa2bbce6597cb92d20c81e8be0ac",
+      "category": "kernel-security",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "fix/legal-optional-dependencies-20261223",
+      "head_sha": "7a46600fd3494cbb92d3780625031632d0b7b6d1",
+      "category": "quality-security-remediation",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "infra/virtual-agent-lab-20261222",
+      "head_sha": "d9e40260eb02e437711c47163c2d42d7553fa2f3",
+      "category": "other-needs-classification",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "integration/globalbrokerai-unified-20261223",
+      "head_sha": "3526016dd3710c51a9c01093b27aacd19cb0923b",
+      "category": "platform-integration",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "integration/kernel-remediation-20261223",
+      "head_sha": "a7cd4514d3b604b3566f30a9d76cf60c174362fc",
+      "category": "kernel-security",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "integration/worldcore-unification-20261222",
+      "head_sha": "186750dcea49f858ec4ade81ae5132d3356b8a4c",
+      "category": "platform-integration",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "kernel/runtime-hardening-20261224",
+      "head_sha": "19ed04aeab41bce96266dffd8ebdf2aa10ee2343",
+      "category": "kernel-security",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "main",
+      "head_sha": "897973bc73e2f1755ecc0432b00dd2330be079b0",
+      "category": "other-needs-classification",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "omega-termux-bridge-v1",
+      "head_sha": "2196a65500cb8c9cc5af7a5dc71bd5ba2b2f389d",
+      "category": "omega",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "preserve-free-core-compatibility",
+      "head_sha": "daddeb60f8bb257cae640d5a89e1bbf3e332e5b9",
+      "category": "other-needs-classification",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "product/kernel-core-desktop-server-v1",
+      "head_sha": "c3746e6cd97321506b2d13d971fcee82b1afbb5a",
+      "category": "kernel-security",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "remove-free-tier",
+      "head_sha": "6348cea2ddadc4a01380211c33c1e0834662dd70",
+      "category": "other-needs-classification",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "review/omega-control-plane-hardening-20261223",
+      "head_sha": "930fca13ee67a05516602e27dfa483da12f02ba4",
+      "category": "omega",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "security/p0-hardening-20261221",
+      "head_sha": "687d5b983fabd5c52ddf6fbf06fc274392ecf15d",
+      "category": "quality-security-remediation",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "security/tenant-isolation-task-pico",
+      "head_sha": "0855a14da39d8d39f7e100ee8c3e240b7d640cbd",
+      "category": "kernel-security",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "work/kernel-01-worker-lifecycle-20261223",
+      "head_sha": "0fd22f6a10e53535e7b86c2f1c799978f7f9fa4b",
+      "category": "workstream",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "work/kernel-02-tenant-isolation-20261223",
+      "head_sha": "e5d0ee87744d753904cf22bff84b3be2ed4f13de",
+      "category": "workstream",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "work/kernel-03-os-sandbox-20261223",
+      "head_sha": "352168db9e0c5ae747df26fe878ce05d31d4e236",
+      "category": "workstream",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "work/kernel-04-revocation-process-tree-20261223",
+      "head_sha": "702531eb4668ee8940d6d9391bf009dcf76adab5",
+      "category": "workstream",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "work/kernel-05-cryptographic-authority-20261223",
+      "head_sha": "14a25de2cd32991e56d63327c97dd04df298b00c",
+      "category": "workstream",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "work/kernel-06-omega-quorum-nonce-20261223",
+      "head_sha": "b9958b7efde336d86ff2d7555d628b28db5a19d6",
+      "category": "workstream",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "work/kernel-07-audit-checkpoints-20261223",
+      "head_sha": "c9ccea6a2d57fd33893124be5e9e70487915a1ae",
+      "category": "workstream",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "work/kernel-08-kernel-integration-tests-20261223",
+      "head_sha": "e82dd309b7e35dec80946b30e46f44296d7adf5c",
+      "category": "workstream",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "work/kernel-clickable-control-center-20261224",
+      "head_sha": "5ba347169b1681d1eb75562fe1fc4d1c82cbab52",
+      "category": "workstream",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "work/kernel-store-connection-lifecycle-20261224",
+      "head_sha": "d2b4b2e7bc28d7b6a5fc439c35931a051ca62bab",
+      "category": "workstream",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "work/omniogen-distinctive-control-deck-20261224",
+      "head_sha": "49f4fcf3f6edeb50b82a6f2f9057e6159819cd6c",
+      "category": "workstream",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "work/omniogen-function-by-function-20261224",
+      "head_sha": "1ed90c197c648a92e384f4846fe870d0020f3395",
+      "category": "workstream",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "work/01-worker-backpressure-20261223",
+      "head_sha": "21d290976cdbc56f89a7985396c590673814714f",
+      "category": "workstream",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "work/01-worker-cancel-recovery-20261223",
+      "head_sha": "5eb3cee5189c9de9bc1f8cadfaa301a751ce4a5c",
+      "category": "workstream",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "work/01-worker-concurrency-20261223",
+      "head_sha": "0010d0c4db8d74c679eb41ec4d5e69e07eca0772",
+      "category": "workstream",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "work/01-worker-crash-consistency-20261223",
+      "head_sha": "35c31968444b80b66a9caf9b020759275c0558d0",
+      "category": "workstream",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "work/01-worker-lease-heartbeat-20261223",
+      "head_sha": "64af30433c4cadf8944524fc24491395c75af503",
+      "category": "workstream",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "work/01-worker-observability-20261223",
+      "head_sha": "ad3b27f7479773e3d5a2394bf002ff03fa695b28",
+      "category": "workstream",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "work/01-worker-queue-ordering-20261223",
+      "head_sha": "9d6e806041277072a8f3c9ce908419f0b4512dca",
+      "category": "workstream",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "work/01-worker-result-integrity-20261223",
+      "head_sha": "4747658508a7710fadee721fb38b2a3ed4991e05",
+      "category": "workstream",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "work/01-worker-retry-idempotency-20261223",
+      "head_sha": "8143f4cedb0598349a9e7430daa2f035b44308f4",
+      "category": "workstream",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "work/01-worker-shutdown-20261223",
+      "head_sha": "f55a976b2dba3d341a1ca95a0145dabc121e5dd7",
+      "category": "workstream",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "work/01-worker-timeouts-20261223",
+      "head_sha": "53b93c384c265d3c731fe78b53d292d884202420",
+      "category": "workstream",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "work/02-tenant-admin-boundaries-20261223",
+      "head_sha": "5c4862c7182b2402587669f655dcb003bc8bafd9",
+      "category": "workstream",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "work/02-tenant-api-matrix-20261223",
+      "head_sha": "dd2a2ba307f705a0ede57b0a783c4421f205b130",
+      "category": "workstream",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "work/02-tenant-cache-isolation-20261223",
+      "head_sha": "52c7590a8987f2338b62a3e4e5d33508580bfd70",
+      "category": "workstream",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "work/02-tenant-data-leaks-20261223",
+      "head_sha": "59c12247d8cfd6ad974686f44e3153917b966bef",
+      "category": "workstream",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "work/02-tenant-identity-binding-20261223",
+      "head_sha": "092072d15cacfa08edf60bf1347d57c78159b256",
+      "category": "workstream",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "work/02-tenant-membership-revocation-20261223",
+      "head_sha": "2577946ab4b72c554609536933190d9d842d2bb9",
+      "category": "workstream",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "work/02-tenant-migration-safety-20261223",
+      "head_sha": "1476967383df78037ca29d6f4aac1cf069f62338",
+      "category": "workstream",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "work/02-tenant-object-ownership-20261223",
+      "head_sha": "f09a30d49a4c7ee13d63f9523711a8cc6273660d",
+      "category": "workstream",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "work/02-tenant-resource-boundaries-20261223",
+      "head_sha": "8b9ec3dd81186ab70e4fd85f90b04d71b7ad07cd",
+      "category": "workstream",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "work/02-tenant-session-binding-20261223",
+      "head_sha": "4f91a55945a52b39ece1041a8289be8da8f4dc4a",
+      "category": "workstream",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "work/02-tenant-storage-boundaries-20261223",
+      "head_sha": "3627aa526e6e986f4c4d59fab036f0b16b4f4e9c",
+      "category": "workstream",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "work/03-sandbox-cgroup-limits-20261223",
+      "head_sha": "b4e4f651fe3ab274690dc036e822c5ccf1ed7291",
+      "category": "workstream",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "work/03-sandbox-exec-chain-20261223",
+      "head_sha": "91067dc141c0f60f6eb6155daca533ccf8f044e2",
+      "category": "workstream",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "work/03-sandbox-filesystem-isolation-20261223",
+      "head_sha": "04585c9098067d6a17009faeef713b99c62ee907",
+      "category": "workstream",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "work/03-sandbox-host-enforcement-20261223",
+      "head_sha": "90ca8ccd25996105383d002b8108f0367c2d5b11",
+      "category": "workstream",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "work/03-sandbox-namespace-probe-20261223",
+      "head_sha": "ada727edf859f1d1f8599d6292c367bace66aaff",
+      "category": "workstream",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "work/03-sandbox-network-isolation-20261223",
+      "head_sha": "50e5041f4ab0e7fcd7c7ba20796f2455a6105645",
+      "category": "workstream",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "work/03-sandbox-output-caps-20261223",
+      "head_sha": "e25e1738c776dfba5912ffe6630e9307b6f432fc",
+      "category": "workstream",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "work/03-sandbox-platform-matrix-20261223",
+      "head_sha": "cb86543038743ade0b6751cd003eb024e7b00327",
+      "category": "workstream",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "work/03-sandbox-resource-limits-20261223",
+      "head_sha": "db3cfc64e5337899f96cdcf6245390fb496d30ff",
+      "category": "workstream",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "work/03-sandbox-sandbox-limits-20261223",
+      "head_sha": "cdf858f88b833e7254f6f6ab5df5aa4323ebdccd",
+      "category": "workstream",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "work/03-sandbox-seccomp-policy-20261223",
+      "head_sha": "628a61dbf64f4699a886c0472cd4871a9c829db0",
+      "category": "workstream",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "work/03-sandbox-uid-gid-20261223",
+      "head_sha": "3f7c165b819ed73fe565b0ed560b7801cd5a898f",
+      "category": "workstream",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "work/04-process-tree-termination-20261223",
+      "head_sha": "4416f4d4ab63d49f43c9310c0c7564210a5c51c7",
+      "category": "workstream",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "work/04-revocation-process-tree-20261223",
+      "head_sha": "87a756d106b7504b914349225c6dc428deb1d821",
+      "category": "workstream",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "work/04-revocation-revocation-gates-20261223",
+      "head_sha": "a72aaaa05f234cd0f7c7128abbc18de741470ab1",
+      "category": "workstream",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "work/04-revoke-audit-evidence-20261223",
+      "head_sha": "18b0e952e17722a6144590e976124ff54bf01975",
+      "category": "workstream",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "work/04-revoke-capability-checks-20261223",
+      "head_sha": "decaf8923d6f57bddcced2ba6474395b779a2d69",
+      "category": "workstream",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "work/04-revoke-fail-closed-20261223",
+      "head_sha": "1493316b43b4e93ef0ef71f4b8a594f0ab3f0b85",
+      "category": "workstream",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "work/04-revoke-inflight-operations-20261223",
+      "head_sha": "dd7718cc1495057e9bb630c869685456191149c1",
+      "category": "workstream",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "work/04-revoke-plugin-disable-20261223",
+      "head_sha": "2dd79922234db5bdc21361ef7eb2be4f60feda96",
+      "category": "workstream",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "work/04-revoke-process-descendants-20261223",
+      "head_sha": "3173ad78cad09a900c94d98063dc7898ef12b1df",
+      "category": "workstream",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "work/04-revoke-recovery-safety-20261223",
+      "head_sha": "d9fbe072ef5f40890fc7e1496bfa0e7ceba5ffd6",
+      "category": "workstream",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "work/04-revoke-session-expiry-20261223",
+      "head_sha": "720ab11356f24a2ecd4538b15da51ea7ee8e9d4a",
+      "category": "workstream",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "work/04-revoke-token-rotation-20261223",
+      "head_sha": "ce67c7a8ac0d6904c25a91ab3d07c99efc04153c",
+      "category": "workstream",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "work/04-runtime-revocation-gates-20261223",
+      "head_sha": "64f607ec137178529766c299d506ad04a0317b45",
+      "category": "workstream",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "work/05-authority-compromise-recovery-20261223",
+      "head_sha": "5d5411b745c232d1f95662cecfe4d1e3cf683521",
+      "category": "workstream",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "work/05-authority-credential-storage-20261223",
+      "head_sha": "b7f6f0f42cd7880b58806a38779a529a23731c2b",
+      "category": "workstream",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "work/05-authority-issuer-capability-20261223",
+      "head_sha": "14768b07975e42156b08a4e936a0d56b55dc88fe",
+      "category": "workstream",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "work/05-authority-issuer-proof-20261223",
+      "head_sha": "cf4479280bab1e96a87acc3c3394bd0ab4502b4c",
+      "category": "workstream",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "work/05-authority-key-lifecycle-20261223",
+      "head_sha": "afab420ea082f5b3bda35ebb0f97f259a82270a9",
+      "category": "workstream",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "work/05-authority-public-key-uniqueness-20261223",
+      "head_sha": "ce6df0aec359df0c71a34f7e812a68c7c35bd90c",
+      "category": "workstream",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "work/05-authority-signature-canonicalization-20261223",
+      "head_sha": "3595dcefdb6c6742cc4de8408396fa31f3fcaf29",
+      "category": "workstream",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "work/05-authority-ttl-revocation-20261223",
+      "head_sha": "1cd6ee44e9f7ac8d2ec30860e83cf9a5815b417d",
+      "category": "workstream",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "work/05-capability-issuer-binding-20261223",
+      "head_sha": "48b1e810891f317201caf9c2d233411a32e2da7c",
+      "category": "workstream",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "work/06-nonce-durable-state-20261223",
+      "head_sha": "f44beb8b444e3e32b97679432d6d8b3996270248",
+      "category": "workstream",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "work/06-quorum-audit-evidence-20261223",
+      "head_sha": "d336f1b59d76df3cd988fd6a80f99c5bdb1baaea",
+      "category": "workstream",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "work/06-quorum-domain-independence-20261223",
+      "head_sha": "0e507a0d58f8842c46b98a95c53d325d1048e052",
+      "category": "workstream",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "work/06-quorum-expiry-policy-20261223",
+      "head_sha": "30c3413b3f38c7582bccfbc31249d1d9bf931a05",
+      "category": "workstream",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "work/06-quorum-failure-modes-20261223",
+      "head_sha": "411d4e76a914ae834289b473f530256ae66b1799",
+      "category": "workstream",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "work/06-quorum-key-independence-20261223",
+      "head_sha": "a5ae7906ce4345040a446df8e68349c3fc59c591",
+      "category": "workstream",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "work/06-quorum-nonce-consumption-20261223",
+      "head_sha": "63075045e9f5f0bd67baab24067b76fc6ec4ff3d",
+      "category": "workstream",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "work/06-quorum-replay-defense-20261223",
+      "head_sha": "2011ee10eafb06b06632d6464e6ecb18e75dc874",
+      "category": "workstream",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "work/06-quorum-request-binding-20261223",
+      "head_sha": "664c003de1a48dcd70fbc0b1d76b00ebf7083da2",
+      "category": "workstream",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "work/06-quorum-state-recovery-20261223",
+      "head_sha": "18c2dab76e85a0686a3dbe32fd26a75322471ca9",
+      "category": "workstream",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "work/07-audit-chain-verifier-20261223",
+      "head_sha": "af459334b2069abbdd799233ddb43cf972125b1a",
+      "category": "workstream",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "work/07-audit-checkpoint-format-20261223",
+      "head_sha": "6c69fcd43edbe374f7c71ccdfeb1ae8e7976e45c",
+      "category": "workstream",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "work/07-audit-checkpoint-operations-20261223",
+      "head_sha": "25590667e4364e650062a8acabf47a0b15b4fd94",
+      "category": "workstream",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "work/07-audit-checkpoint-signing-20261223",
+      "head_sha": "160befcc92b87026ddd5e9b0d22d46b088cef327",
+      "category": "workstream",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "work/07-audit-checkpoint-storage-20261223",
+      "head_sha": "83d325319cdb7ef412c83081cc55c4acea61db8f",
+      "category": "workstream",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "work/07-audit-export-import-20261223",
+      "head_sha": "8da5ca49c8ee1a3ad499f2c04b3c947864ad49d7",
+      "category": "workstream",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "work/07-audit-privacy-redaction-20261223",
+      "head_sha": "60b71b8cecb731198606bee7dbe50809c199c834",
+      "category": "workstream",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "work/07-audit-restore-validation-20261223",
+      "head_sha": "b5bcca4c65c8d03167b832040b950d9801acde4f",
+      "category": "workstream",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "work/07-audit-retention-policy-20261223",
+      "head_sha": "92ec1cacced151be9bf6c709555eda86f57e7fe0",
+      "category": "workstream",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "work/07-audit-tamper-detection-20261223",
+      "head_sha": "dbdb7b7872ed370349f8d90af8fe704ecf11b932",
+      "category": "workstream",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "work/08-kernel-test-matrix-20261223",
+      "head_sha": "dbfd720e957df270b87168baec237e63bdcf23f3",
+      "category": "workstream",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "work/08-release-gates-20261223",
+      "head_sha": "f539279ccbe5a97bc2ab88c49e3606ec3a0f433c",
+      "category": "workstream",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "work/08-test-api-auth-matrix-20261223",
+      "head_sha": "0e977987603a96da847657117c64a8a90b9a01de",
+      "category": "workstream",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "work/08-test-concurrency-stress-20261223",
+      "head_sha": "0d44ca944d4cb12ce570c8e6c90d6a6f5a479023",
+      "category": "workstream",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "work/08-test-fault-injection-20261223",
+      "head_sha": "1db123cd6a954c9aec3686f4da0033ed05d0f97e",
+      "category": "workstream",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "work/08-test-migration-matrix-20261223",
+      "head_sha": "3dd6bae488fdda052aeba27af3ffcc3a7103a1b1",
+      "category": "workstream",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "work/08-test-platform-compatibility-20261223",
+      "head_sha": "1851a6dea9ee1bc6428fb599f79fa9de2067e2b8",
+      "category": "workstream",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "work/08-test-regression-suite-20261223",
+      "head_sha": "0acfcf705ae1ec889b664c4fca7b3f6449e2dc12",
+      "category": "workstream",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "work/08-test-release-gates-20261223",
+      "head_sha": "d19c55dadf14cc4d8956200c7469330b7cbbf910",
+      "category": "workstream",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "work/08-test-security-invariants-20261223",
+      "head_sha": "fcc9bc5f7bc0405ca70460564b098c7b8bc23d31",
+      "category": "workstream",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "work/09-integration-api-contracts-20261223",
+      "head_sha": "9dc8d44abf81ea4d6b31023bee62c6a11105599a",
+      "category": "workstream",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "work/09-integration-architecture-boundaries-20261223",
+      "head_sha": "bdbdabd7eeb95e4d69c7b9239ad90053821ff12f",
+      "category": "workstream",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "work/09-integration-config-validation-20261223",
+      "head_sha": "590d8bd7356f993fdffa9842c9a5a366f0ef5a0f",
+      "category": "workstream",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "work/09-integration-dependency-hardening-20261223",
+      "head_sha": "ba4c1599030de501245090826e84e045026a9611",
+      "category": "workstream",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "work/09-integration-docs-operations-20261223",
+      "head_sha": "5de3a5c3048c83858a3111c8545dd53da3e8582e",
+      "category": "workstream",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "work/09-integration-source-baseline-20261223",
+      "head_sha": "a2d1b0b94c312400230f25a0799d3a655158372f",
+      "category": "workstream",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    },
+    {
+      "name": "worldcore-development",
+      "head_sha": "3747f5a464d4907116b92a9aefefd7708b6f2255",
+      "category": "other-needs-classification",
+      "status": "inventory-only",
+      "verified": false,
+      "source_preserved": true
+    }
+  ],
+  "pull_requests": [
+    {
+      "number": 72,
+      "title": "clickable unified tree",
+      "head_branch": "integration/worldcore-unified-tree-20261225",
+      "base_branch": "integration/globalbrokerai-unified-20261223",
+      "category": "platform-integration",
+      "integration_assessment": "documentation+frontend only",
+      "status": "review-required",
+      "verified": false,
+      "html_url": "https://github.com/offliceglobalbrokerai-ops/GLOBALBROKERAI-WORLDCORE-/pull/72",
+      "draft": true,
+      "mergeable": true
+    },
+    {
+      "number": 71,
+      "title": "AI Orchestrator 005–008",
+      "head_branch": "feature/ai-orchestrator-005-008-2000-integration",
+      "base_branch": "feature/omega-execution-automation-500-pretest",
+      "category": "ai-orchestrator",
+      "integration_assessment": "misbased on OMEGA PR chain; rebase required",
+      "status": "review-required",
+      "verified": false,
+      "html_url": "https://github.com/offliceglobalbrokerai-ops/GLOBALBROKERAI-WORLDCORE-/pull/71",
+      "draft": true,
+      "mergeable": true
+    },
+    {
+      "number": 70,
+      "title": "OMEGA 004 Execution & Automation",
+      "head_branch": "feature/omega-execution-automation-500-pretest",
+      "base_branch": "feature/omega-governance-security-500-pretest",
+      "category": "omega",
+      "integration_assessment": "part of OMEGA chain; validate separately",
+      "status": "review-required",
+      "verified": false,
+      "html_url": "https://github.com/offliceglobalbrokerai-ops/GLOBALBROKERAI-WORLDCORE-/pull/70",
+      "draft": true,
+      "mergeable": true
+    },
+    {
+      "number": 69,
+      "title": "OMEGA 003 Governance & Security",
+      "head_branch": "feature/omega-governance-security-500-pretest",
+      "base_branch": "feature/omega-decision-center-500-integration",
+      "category": "omega",
+      "integration_assessment": "part of OMEGA chain; validate separately",
+      "status": "review-required",
+      "verified": false,
+      "html_url": "https://github.com/offliceglobalbrokerai-ops/GLOBALBROKERAI-WORLDCORE-/pull/69",
+      "draft": true,
+      "mergeable": true
+    },
+    {
+      "number": 68,
+      "title": "OMEGA 002 Decision Center",
+      "head_branch": "feature/omega-decision-center-500-integration",
+      "base_branch": "feature/ai-orchestrator-500-integration",
+      "category": "omega",
+      "integration_assessment": "incorrectly based on AI Orchestrator PR; decouple",
+      "status": "review-required",
+      "verified": false,
+      "html_url": "https://github.com/offliceglobalbrokerai-ops/GLOBALBROKERAI-WORLDCORE-/pull/68",
+      "draft": true,
+      "mergeable": true
+    },
+    {
+      "number": 67,
+      "title": "AI Orchestrator 001 central coordination",
+      "head_branch": "feature/ai-orchestrator-500-integration",
+      "base_branch": "feature/omega-central-control-plane",
+      "category": "ai-orchestrator",
+      "integration_assessment": "central coordination vs Model Manager naming conflict",
+      "status": "review-required",
+      "verified": false,
+      "html_url": "https://github.com/offliceglobalbrokerai-ops/GLOBALBROKERAI-WORLDCORE-/pull/67",
+      "draft": true,
+      "mergeable": true
+    },
+    {
+      "number": 66,
+      "title": "OMEGA 1000 subfunctions / six function integration",
+      "head_branch": "feature/omega-six-function-integration",
+      "base_branch": "feature/omega-central-control-plane",
+      "category": "omega",
+      "integration_assessment": "overlaps OMEGA files; consolidate against common base",
+      "status": "review-required",
+      "verified": false,
+      "html_url": "https://github.com/offliceglobalbrokerai-ops/GLOBALBROKERAI-WORLDCORE-/pull/66",
+      "draft": true,
+      "mergeable": true
+    },
+    {
+      "number": 65,
+      "title": "Standalone Kernel Core product",
+      "head_branch": "product/kernel-core-desktop-server-v1",
+      "base_branch": "feature/omega-omnishield-genesis-20261222",
+      "category": "kernel",
+      "integration_assessment": "depends on OMEGA Genesis branch; isolate product module",
+      "status": "review-required",
+      "verified": false,
+      "html_url": "https://github.com/offliceglobalbrokerai-ops/GLOBALBROKERAI-WORLDCORE-/pull/65",
+      "draft": true,
+      "mergeable": true
+    },
+    {
+      "number": 64,
+      "title": "Agent task tenant ownership",
+      "head_branch": "feature/agent-task-ownership-x",
+      "base_branch": "feature/omega-central-control-plane",
+      "category": "security",
+      "integration_assessment": "mergeable=false; conflicts in agents, agent_store, app, omega, sandbox",
+      "status": "review-required",
+      "verified": false,
+      "html_url": "https://github.com/offliceglobalbrokerai-ops/GLOBALBROKERAI-WORLDCORE-/pull/64",
+      "draft": true,
+      "mergeable": false
+    },
+    {
+      "number": 63,
+      "title": "Legal and Parquet optional dependencies",
+      "head_branch": "fix/legal-optional-dependencies-20261223",
+      "base_branch": "feature/asia-world-core-x",
+      "category": "global-services",
+      "integration_assessment": "base branch is non-main; reconcile pyproject only",
+      "status": "review-required",
+      "verified": false,
+      "html_url": "https://github.com/offliceglobalbrokerai-ops/GLOBALBROKERAI-WORLDCORE-/pull/63",
+      "draft": true,
+      "mergeable": true
+    },
+    {
+      "number": 62,
+      "title": "Kernel capability serialization",
+      "head_branch": "feature/kernel-capability-serialization-20261223",
+      "base_branch": "feature/omega-central-control-plane",
+      "category": "kernel-security",
+      "integration_assessment": "mergeable=false; shared kernel, app, omega, sandbox files",
+      "status": "review-required",
+      "verified": false,
+      "html_url": "https://github.com/offliceglobalbrokerai-ops/GLOBALBROKERAI-WORLDCORE-/pull/62",
+      "draft": true,
+      "mergeable": false
+    },
+    {
+      "number": 61,
+      "title": "OMEGA durable SQLite agent orchestration",
+      "head_branch": "review/omega-control-plane-hardening-20261223",
+      "base_branch": "feature/omega-central-control-plane",
+      "category": "omega",
+      "integration_assessment": "mergeable=false; overlaps agent/task/kernel core",
+      "status": "review-required",
+      "verified": false,
+      "html_url": "https://github.com/offliceglobalbrokerai-ops/GLOBALBROKERAI-WORLDCORE-/pull/61",
+      "draft": true,
+      "mergeable": false
+    },
+    {
+      "number": 60,
+      "title": "Agent 02 assignment coordination",
+      "head_branch": "agents/agent-02-kernel-security-20261222",
+      "base_branch": "integration/worldcore-unification-20261222",
+      "category": "agent-ops",
+      "integration_assessment": "one coordination document; preserve in agent history",
+      "status": "review-required",
+      "verified": false,
+      "html_url": "https://github.com/offliceglobalbrokerai-ops/GLOBALBROKERAI-WORLDCORE-/pull/60",
+      "draft": false,
+      "mergeable": true
+    },
+    {
+      "number": 59,
+      "title": "OMEGA central control plane / WORLDCORE integration",
+      "head_branch": "feature/omega-central-control-plane",
+      "base_branch": "main",
+      "category": "omega-platform",
+      "integration_assessment": "large foundational integration; shared hot files; test gate",
+      "status": "review-required",
+      "verified": false,
+      "html_url": "https://github.com/offliceglobalbrokerai-ops/GLOBALBROKERAI-WORLDCORE-/pull/59",
+      "draft": true,
+      "mergeable": true
+    },
+    {
+      "number": 58,
+      "title": "WORLD CORE X module registry",
+      "head_branch": "feature/world-core-x-registry",
+      "base_branch": "main",
+      "category": "platform-core",
+      "integration_assessment": "small isolated registry; test and contract review",
+      "status": "review-required",
+      "verified": false,
+      "html_url": "https://github.com/offliceglobalbrokerai-ops/GLOBALBROKERAI-WORLDCORE-/pull/58",
+      "draft": true,
+      "mergeable": true
+    },
+    {
+      "number": 57,
+      "title": "Initial unified ecosystem registry",
+      "head_branch": "integration/globalbrokerai-unified-20261223",
+      "base_branch": "main",
+      "category": "platform-integration",
+      "integration_assessment": "base for PR72; documentation-only",
+      "status": "review-required",
+      "verified": false,
+      "html_url": "https://github.com/offliceglobalbrokerai-ops/GLOBALBROKERAI-WORLDCORE-/pull/57",
+      "draft": true,
+      "mergeable": true
+    },
+    {
+      "number": 56,
+      "title": "OMEGA-OMNISHIELD Genesis",
+      "head_branch": "feature/omega-omnishield-genesis-20261222",
+      "base_branch": "integration/worldcore-unification-20261222",
+      "category": "omega-security",
+      "integration_assessment": "separate supervisor/IPC architecture; preserve isolated",
+      "status": "review-required",
+      "verified": false,
+      "html_url": "https://github.com/offliceglobalbrokerai-ops/GLOBALBROKERAI-WORLDCORE-/pull/56",
+      "draft": true,
+      "mergeable": true
+    },
+    {
+      "number": 55,
+      "title": "Agent fleet 11–20",
+      "head_branch": "feature/agent-fleet-20-registration-20261222",
+      "base_branch": "integration/worldcore-unification-20261222",
+      "category": "agent-ops",
+      "integration_assessment": "mergeable=false; shared fleet files",
+      "status": "review-required",
+      "verified": false,
+      "html_url": "https://github.com/offliceglobalbrokerai-ops/GLOBALBROKERAI-WORLDCORE-/pull/55",
+      "draft": true,
+      "mergeable": false
+    },
+    {
+      "number": 44,
+      "title": "Agent fleet context setup",
+      "head_branch": "feature/agent-fleet-context-setup-20261222",
+      "base_branch": "integration/worldcore-unification-20261222",
+      "category": "agent-ops",
+      "integration_assessment": "small follow-up to fleet branch",
+      "status": "review-required",
+      "verified": false,
+      "html_url": "https://github.com/offliceglobalbrokerai-ops/GLOBALBROKERAI-WORLDCORE-/pull/44",
+      "draft": true,
+      "mergeable": true
+    },
+    {
+      "number": 43,
+      "title": "Virtual agent lab",
+      "head_branch": "infra/virtual-agent-lab-20261222",
+      "base_branch": "integration/worldcore-unification-20261222",
+      "category": "operations",
+      "integration_assessment": "devcontainer and lab docs; review security/scope",
+      "status": "review-required",
+      "verified": false,
+      "html_url": "https://github.com/offliceglobalbrokerai-ops/GLOBALBROKERAI-WORLDCORE-/pull/43",
+      "draft": true,
+      "mergeable": true
+    },
+    {
+      "number": 12,
+      "title": "Optional FreeLLMAPI connector guide",
+      "head_branch": "feature/freellmapi-claude-code-connector",
+      "base_branch": "integration/worldcore-unification-20261222",
+      "category": "developer-tools",
+      "integration_assessment": "mergeable=false; docs only, external provider optional",
+      "status": "review-required",
+      "verified": false,
+      "html_url": "https://github.com/offliceglobalbrokerai-ops/GLOBALBROKERAI-WORLDCORE-/pull/12",
+      "draft": true,
+      "mergeable": false
+    },
+    {
+      "number": 11,
+      "title": "WORLDCORE integration tranche 1",
+      "head_branch": "integration/worldcore-unification-20261222",
+      "base_branch": "security/p0-hardening-20261221",
+      "category": "platform-foundation",
+      "integration_assessment": "very large cross-cutting branch; foundational ancestor needs review",
+      "status": "review-required",
+      "verified": false,
+      "html_url": "https://github.com/offliceglobalbrokerai-ops/GLOBALBROKERAI-WORLDCORE-/pull/11",
+      "draft": true,
+      "mergeable": true
+    },
+    {
+      "number": 8,
+      "title": "World Earning Engine stage 2",
+      "head_branch": "feature/world-plugin-hub-x-stage-2",
+      "base_branch": "feature/world-plugin-hub-x-foundation",
+      "category": "commerce-marketplace",
+      "integration_assessment": "depends on PR7; payment sandbox only, no live payments",
+      "status": "review-required",
+      "verified": false,
+      "html_url": "https://github.com/offliceglobalbrokerai-ops/GLOBALBROKERAI-WORLDCORE-/pull/8",
+      "draft": true,
+      "mergeable": true
+    },
+    {
+      "number": 7,
+      "title": "World Plugin Hub X foundation",
+      "head_branch": "feature/world-plugin-hub-x-foundation",
+      "base_branch": "main",
+      "category": "plugin-marketplace",
+      "integration_assessment": "foundation for PR8; test and security review",
+      "status": "review-required",
+      "verified": false,
+      "html_url": "https://github.com/offliceglobalbrokerai-ops/GLOBALBROKERAI-WORLDCORE-/pull/7",
+      "draft": true,
+      "mergeable": null
+    },
+    {
+      "number": 6,
+      "title": "K2 MFA cryptographic primitives",
+      "head_branch": "feature/k2-mfa-primitives",
+      "base_branch": "main",
+      "category": "security-identity",
+      "integration_assessment": "isolated module; crypto review and test gate",
+      "status": "review-required",
+      "verified": false,
+      "html_url": "https://github.com/offliceglobalbrokerai-ops/GLOBALBROKERAI-WORLDCORE-/pull/6",
+      "draft": true,
+      "mergeable": null
+    },
+    {
+      "number": 5,
+      "title": "K1 SQLite in-memory persistence",
+      "head_branch": "audit/k1-sqlite-memory-fix",
+      "base_branch": "main",
+      "category": "kernel-data",
+      "integration_assessment": "touches auth/account/jurisdiction stores; regression gate",
+      "status": "review-required",
+      "verified": false,
+      "html_url": "https://github.com/offliceglobalbrokerai-ops/GLOBALBROKERAI-WORLDCORE-/pull/5",
+      "draft": true,
+      "mergeable": null
+    },
+    {
+      "number": 3,
+      "title": "Tenant isolation for tasks and PICO",
+      "head_branch": "security/tenant-isolation-task-pico",
+      "base_branch": "main",
+      "category": "security-tenancy",
+      "integration_assessment": "touches worker, app, database, PICO; tenant tests required",
+      "status": "review-required",
+      "verified": false,
+      "html_url": "https://github.com/offliceglobalbrokerai-ops/GLOBALBROKERAI-WORLDCORE-/pull/3",
+      "draft": true,
+      "mergeable": null
+    },
+    {
+      "number": 2,
+      "title": "Free Core compatibility policy",
+      "head_branch": "preserve-free-core-compatibility",
+      "base_branch": "main",
+      "category": "free-core-governance",
+      "integration_assessment": "docs/tests only; should be early policy gate",
+      "status": "review-required",
+      "verified": false,
+      "html_url": "https://github.com/offliceglobalbrokerai-ops/GLOBALBROKERAI-WORLDCORE-/pull/2",
+      "draft": false,
+      "mergeable": null
+    },
+    {
+      "number": 1,
+      "title": "Enterprise kernel foundation and SDK",
+      "head_branch": "feature/enterprise-kernel-foundation",
+      "base_branch": "main",
+      "category": "kernel-enterprise",
+      "integration_assessment": "contains GitHub Actions workflow additions; excluded until removed/explicitly approved",
+      "status": "review-required",
+      "verified": false,
+      "html_url": "https://github.com/offliceglobalbrokerai-ops/GLOBALBROKERAI-WORLDCORE-/pull/1",
+      "draft": true,
+      "mergeable": null
+    }
+  ],
+  "submodules": [
+    {
+      "name": "components/GLOBALBROKERAI-WORLDCORE",
+      "path": "components/GLOBALBROKERAI-WORLDCORE",
+      "url": "https://github.com/offliceglobalbrokerai-ops/GLOBALBROKERAI-WORLDCORE.git",
+      "branch": "main",
+      "classification": "core-source-component",
+      "integration_status": "preserve-as-versioned-component; contract review required",
+      "verified": false
+    },
+    {
+      "name": "components/Z-klad-.0",
+      "path": "components/Z-klad-.0",
+      "url": "https://github.com/offliceglobalbrokerai-ops/Z-klad-.0.git",
+      "branch": "main",
+      "classification": "platform-frontend-prototype",
+      "integration_status": "preserve-as-versioned-component; contract review required",
+      "verified": false
+    },
+    {
+      "name": "components/Pico",
+      "path": "components/Pico",
+      "url": "https://github.com/offliceglobalbrokerai-ops/Pico.git",
+      "branch": "main",
+      "classification": "intelligence-product",
+      "integration_status": "preserve-as-versioned-component; contract review required",
+      "verified": false
+    },
+    {
+      "name": "components/CLINICAL-DOCUMENTATION-INTEGRITY-LAYER",
+      "path": "components/CLINICAL-DOCUMENTATION-INTEGRITY-LAYER",
+      "url": "https://github.com/offliceglobalbrokerai-ops/CLINICAL-DOCUMENTATION-INTEGRITY-LAYER.git",
+      "branch": "main",
+      "classification": "specialist-integrity-service",
+      "integration_status": "preserve-as-versioned-component; contract review required",
+      "verified": false
+    },
+    {
+      "name": "components/zakony-ceske-republiky",
+      "path": "components/zakony-ceske-republiky",
+      "url": "https://github.com/offliceglobalbrokerai-ops/zakony-ceske-republiky.git",
+      "branch": "main",
+      "classification": "legal-data-source",
+      "integration_status": "preserve-as-versioned-component; contract review required",
+      "verified": false
+    },
+    {
+      "name": "components/cz",
+      "path": "components/cz",
+      "url": "https://github.com/offliceglobalbrokerai-ops/cz.git",
+      "branch": "master",
+      "classification": "legal-data-source",
+      "integration_status": "preserve-as-versioned-component; contract review required",
+      "verified": false
+    },
+    {
+      "name": "components/omega-metis-hyc",
+      "path": "components/omega-metis-hyc",
+      "url": "https://github.com/offliceglobalbrokerai-ops/omega-metis-hyc.git",
+      "branch": "main",
+      "classification": "research-lab",
+      "integration_status": "preserve-as-versioned-component; contract review required",
+      "verified": false
+    },
+    {
+      "name": "components/OMEGA-METIS-HYC-SUPRACORE",
+      "path": "components/OMEGA-METIS-HYC-SUPRACORE",
+      "url": "https://github.com/offliceglobalbrokerai-ops/OMEGA-METIS-HYC-SUPRACORE.git",
+      "branch": "main",
+      "classification": "research-lab",
+      "integration_status": "preserve-as-versioned-component; contract review required",
+      "verified": false
+    },
+    {
+      "name": "components/termux-chat-bridge",
+      "path": "components/termux-chat-bridge",
+      "url": "https://github.com/offliceglobalbrokerai-ops/termux-chat-bridge.git",
+      "branch": "main",
+      "classification": "device-bridge",
+      "integration_status": "preserve-as-versioned-component; contract review required",
+      "verified": false
+    },
+    {
+      "name": "components/omega-world-lab",
+      "path": "components/omega-world-lab",
+      "url": "https://github.com/offliceglobalbrokerai-ops/omega-world-lab.git",
+      "branch": "main",
+      "classification": "research-operations-service",
+      "integration_status": "preserve-as-versioned-component; contract review required",
+      "verified": false
+    },
+    {
+      "name": "components/omega-repair-guardian",
+      "path": "components/omega-repair-guardian",
+      "url": "https://github.com/offliceglobalbrokerai-ops/omega-repair-guardian.git",
+      "branch": "main",
+      "classification": "research-operations-service",
+      "integration_status": "preserve-as-versioned-component; contract review required",
+      "verified": false
+    }
+  ],
+  "function_domains": {
+    "omega": {
+      "description": "Independent central governance, coordination, safety and system control",
+      "function_ids": "OMEGA namespace; never reuse AI Orchestrator IDs",
+      "status": "inventory-only"
+    },
+    "ai_orchestrator": {
+      "description": "Model, agent, task, workflow, scheduler, plugin routing, memory, tool execution, validation and recovery",
+      "target_main_functions": 16,
+      "subfunctions_per_main_function": 500,
+      "target_subfunctions": 8000,
+      "status": "inventory-only"
+    },
+    "kernel": {
+      "description": "Bounded runtime, capability enforcement, persistence, platform interfaces",
+      "status": "inventory-only"
+    },
+    "security_governance": {
+      "description": "Identity, authorization, tenant isolation, audit, policies and security",
+      "status": "inventory-only"
+    },
+    "product_modules": {
+      "description": "AI Personal X, Business OS, Plugin Hub, PICO, workspace, education, marketplace, communications",
+      "status": "inventory-only"
+    },
+    "global_services": {
+      "description": "Localization, jurisdiction packs, currencies, subscriptions, payment adapters, storage and cloud",
+      "status": "inventory-only"
+    },
+    "platform_operations": {
+      "description": "API, frontend, tests, diagnostics, deployment, observability and recovery",
+      "status": "inventory-only"
+    }
+  },
+  "naming_conflicts": [
+    {
+      "subject": "AI Orchestrator function 001",
+      "conflict": "Previously approved name Model Manager versus PR #67 label Central AI Coordination",
+      "resolution": "Do not rename or reassign until product owner confirms whether coordination is an umbrella capability or function 001."
+    }
+  ],
+  "known_gaps": [
+    "Branch inventory is not proof of implementation or test success.",
+    "PRs may target one another rather than the integration branch; dependency graph must be reconciled before merging.",
+    "Several component repositories remain Git submodules and have not been flattened into this repository.",
+    "AI Orchestrator functions 002-004 and 009-016 require authoritative name and implementation mapping.",
+    "OMEGA functions must not be counted as AI Orchestrator functions.",
+    "No local pytest or Ruff execution was performed by this GitHub inventory operation."
+  ],
+  "integration_assessment": {
+    "reviewed_open_prs": 29,
+    "mergeable_false_prs": [
+      64,
+      62,
+      61,
+      55,
+      12
+    ],
+    "mergeable_unknown_prs": [
+      7,
+      6,
+      5,
+      3,
+      2,
+      1
+    ],
+    "known_hotspot_files": [
+      "worldcore/omega.py",
+      "worldcore/app.py",
+      "worldcore/agents.py",
+      "worldcore/agent_store.py",
+      "worldcore/database.py",
+      "worldcore/kernel/runtime.py",
+      "worldcore/kernel/store.py",
+      "worldcore/plugins/sandbox.py",
+      "worldcore/ai/worker.py",
+      "frontend/src/App.tsx",
+      "frontend/src/api.ts",
+      "pyproject.toml"
+    ],
+    "unsafe_or_unapproved": [
+      {
+        "pr": 1,
+        "reason": "Adds .github/workflows/ci.yml changes and .github/workflows/enterprise-kernel.yml; conflicts with no-GitHub-Actions project rule. Do not merge as-is."
+      },
+      {
+        "pr": 68,
+        "reason": "OMEGA PR is based on AI Orchestrator PR #67; separate OMEGA from Orchestrator before integration."
+      },
+      {
+        "pr": 71,
+        "reason": "AI Orchestrator 005–008 PR is based on OMEGA PR #70; separate domain chains before integration."
+      }
+    ],
+    "branch_chain_findings": [
+      "PR #67 -> base PR #59; AI Orchestrator work is currently layered on OMEGA central control plane.",
+      "PR #68 -> base PR #67; OMEGA Decision Center incorrectly depends on AI Orchestrator branch.",
+      "PR #69 -> base PR #68; OMEGA Governance follows the mixed chain.",
+      "PR #70 -> base PR #69; OMEGA Execution follows the mixed chain.",
+      "PR #71 -> base PR #70; AI Orchestrator 005–008 follows OMEGA chain.",
+      "PR #66 -> base PR #59; parallel OMEGA expansion overlaps the same OMEGA core files.",
+      "PR #65 -> base OMEGA Genesis PR #56; do not merge standalone product until Genesis is reviewed.",
+      "PR #8 -> base PR #7; Plugin Hub stage 2 depends on foundation.",
+      "PR #72 -> base PR #57; tree UI includes frontend changes and will conflict with PR #59 frontend App changes unless rebased/reconciled."
+    ],
+    "integration_order": [
+      "Policy/security baseline: PR #2, #3, #5, #6; review together and test tenant/database/auth.",
+      "Foundational platform branch: PR #59 and selected safe portions of PR #11; reconcile rather than merge both blindly.",
+      "OMEGA: isolate PR #56 Genesis from PR #59; review PR #66 and PR #68–70 as one OMEGA feature set, remove AI Orchestrator ancestry.",
+      "AI Orchestrator: PR #67 plus PR #71; preserve separate 16-function registry and resolve function 001 name.",
+      "Kernel: review PR #62, #65 separately after shared kernel changes are reconciled.",
+      "Plugin Hub: PR #7 then PR #8, after plugin sandbox/security regression.",
+      "Product modules and integrations: PICO, AI Personal X, Business OS, marketplace, global services; use versioned contracts.",
+      "Tree UI/docs: PR #57 then PR #72, reconcile frontend App integration with PR #59.",
+      "Run local test, Ruff, frontend build and security/recovery gates before any main merge."
+    ],
+    "no_actions_rule": "Do not add, enable, run or rely on GitHub Actions. PR #1 is excluded until all workflow changes are removed from its diff."
+  }
+}
