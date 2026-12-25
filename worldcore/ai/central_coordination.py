@@ -71,10 +71,11 @@ class CentralCoordinationRuntime:
     logic. Unsupported domains are explicitly reported rather than simulated.
     """
 
-    def __init__(self, orchestrator: AIOrchestrator, task_store: TaskStore, agent_fleet: Any | None = None) -> None:
+    def __init__(self, orchestrator: AIOrchestrator, task_store: TaskStore, agent_fleet: Any | None = None, omega_control_plane: Any | None = None) -> None:
         self.orchestrator = orchestrator
         self.task_store = task_store
         self.agent_fleet = agent_fleet
+        self.omega_control_plane = omega_control_plane
 
     def list_subfunctions(self, *, domain: str | None = None) -> list[dict[str, str]]:
         if domain not in (None, "central_ai_coordination"):
@@ -130,6 +131,33 @@ class CentralCoordinationRuntime:
 
         if spec.operation == "models" and action == "list":
             return {"providers": list(self.orchestrator.available_providers())}
+
+        if spec.operation == "monitoring" and action == "status":
+            if self.omega_control_plane is None:
+                return {"available": False, "reason": "omega_control_plane_not_attached"}
+            omega_status = self.omega_control_plane.status()
+            fleet_status = omega_status.get("agent_fleet", {})
+            coordination_status = omega_status.get("agent_coordination", {})
+            return {
+                "available": True,
+                "read_only": True,
+                "readiness": omega_status.get("readiness"),
+                "production_ready": omega_status.get("production_ready", False),
+                "module_count": omega_status.get("module_count", 0),
+                "enabled_count": omega_status.get("enabled_count", 0),
+                "agent_count": omega_status.get("agent_count", 0),
+                "configured_agent_handlers": fleet_status.get("configured_handler_count", 0),
+                "queued_agent_tasks": fleet_status.get("queued_count", 0),
+                "running_agent_tasks": fleet_status.get("running_count", 0),
+                "failed_agent_tasks": fleet_status.get("failed_count", 0),
+                "workflow_count": coordination_status.get("workflow_count", 0),
+                "workflow_status_counts": coordination_status.get("status_counts", {}),
+            }
+
+        if spec.operation == "monitoring" and action == "audit_integrity":
+            if self.omega_control_plane is None:
+                return {"available": False, "reason": "omega_control_plane_not_attached"}
+            return self.omega_control_plane.audit_integrity()
 
         if spec.operation == "agents" and action == "list":
             definitions = list_agents()
@@ -236,5 +264,7 @@ class CentralCoordinationRuntime:
         if operation in {"control", "models", "requests", "tasks"}:
             return "shared_runtime_connected"
         if operation == "agents" and self.agent_fleet is not None:
+            return "shared_runtime_connected"
+        if operation == "monitoring" and self.omega_control_plane is not None:
             return "shared_runtime_connected"
         return "registered_not_connected"
