@@ -5,19 +5,20 @@ from worldcore.omega_intelligence_function_registry import (
     OmegaIntelligenceFunctionRegistry,
 )
 from worldcore.omega_main_function_registry import OmegaMainFunctionRegistry
+from worldcore.omega_predictive_function_registry import OMEGA_PREDICTIVE_CENTER_ID, OmegaPredictiveFunctionRegistry
 from worldcore.omega_integration_function_registry import (
     OMEGA_INTEGRATION_CENTER_ID,
     OmegaIntegrationFunctionRegistry,
 )
 
 
-def test_omega_has_nine_main_functions_and_exactly_900_linked_subfunctions():
+def test_omega_has_ten_main_functions_and_exactly_1000_linked_subfunctions():
     catalog = OmegaMainFunctionRegistry()
     report = catalog.validate()
 
     assert report["valid"] is True
-    assert report["main_function_count"] == 9
-    assert report["subfunction_count"] == 900
+    assert report["main_function_count"] == 10
+    assert report["subfunction_count"] == 1000
     assert report["linked_subfunction_count"] == 900
     assert len(catalog.list_main_functions()) == 9
     assert len(catalog.list_subfunctions()) == 900
@@ -35,8 +36,8 @@ def test_intelligence_center_has_100_stable_subfunction_ids():
     assert all(item["parent_function_id"] == OMEGA_INTELLIGENCE_CENTER_ID for item in items)
 
 
-def test_omega_evidence_registry_synchronizes_all_900_subfunctions(tmp_path):
-    omega = OmegaControlPlane(Kernel(tmp_path / "omega-nine.sqlite3"))
+def test_omega_evidence_registry_synchronizes_all_1000_subfunctions(tmp_path):
+    omega = OmegaControlPlane(Kernel(tmp_path / "omega-ten.sqlite3"))
     evidence = omega.evidence_function_runtime.list_evidence(limit=1000)
 
     assert len(evidence) == 900
@@ -112,3 +113,14 @@ def test_integration_center_has_100_unique_registered_subfunctions():
     assert items[-1]["function_id"] == f"{OMEGA_INTEGRATION_CENTER_ID}.100"
     assert all(item["parent_function_id"] == OMEGA_INTEGRATION_CENTER_ID for item in items)
     assert len({item["name"] for item in items}) == 100
+
+
+def test_predictive_center_has_100_distinct_registered_subfunctions():
+    registry = OmegaPredictiveFunctionRegistry()
+    items = registry.list_subfunctions()
+    assert registry.validate()["valid"] is True
+    assert len(items) == 100
+    assert items[0]["function_id"] == f"{OMEGA_PREDICTIVE_CENTER_ID}.001"
+    assert items[-1]["function_id"] == f"{OMEGA_PREDICTIVE_CENTER_ID}.100"
+    assert len({item["name"] for item in items}) == 100
+    assert all(item["parent_function_id"] == OMEGA_PREDICTIVE_CENTER_ID for item in items)
