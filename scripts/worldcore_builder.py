@@ -133,12 +133,12 @@ def main() -> int:
             steps.append({"name": "Install Python dependencies", "command": [sys.executable, "-m", "pip", "install", "-e", ".[dev]"]})
         plan.append("Compile Python packages and tests.")
         steps.append({"name": "Python compile check", "command": [sys.executable, "-m", "compileall", "-q", "worldcore", "tests"]})
-        if command_exists("pytest"):
+        if command_exists("pytest") or args.install_deps:
             plan.append("Run the repository pytest suite.")
             steps.append({"name": "Pytest", "command": [sys.executable, "-m", "pytest", "-q"]})
         else:
             plan.append("SKIP: pytest is not installed; use --install-deps to install project development tools.")
-        if command_exists("ruff"):
+        if command_exists("ruff") or args.install_deps:
             plan.append("Run Ruff static checks.")
             steps.append({"name": "Ruff", "command": [sys.executable, "-m", "ruff", "check", "."]})
         else:
@@ -149,15 +149,15 @@ def main() -> int:
         if args.install_deps and frontend.get("package_manager_lock") == "package-lock.json":
             plan.append("Install exact frontend dependencies from package-lock.json.")
             steps.append({"name": "Frontend npm ci", "command": ["npm", "ci"], "cwd": ROOT / "frontend"})
+        elif args.install_deps and not frontend.get("package_manager_lock"):
+            plan.append("BLOCKED: --install-deps requested but package-lock.json is missing; refusing a non-reproducible npm install.")
         if not command_exists("npm"):
             plan.append("BLOCKED: npm is unavailable; frontend build cannot run here.")
-        elif frontend.get("dependencies_installed") or args.install_deps:
+        elif frontend.get("dependencies_installed") or (args.install_deps and frontend.get("package_manager_lock") == "package-lock.json"):
             plan.append("Build the React/TypeScript frontend.")
             steps.append({"name": "Frontend build", "command": ["npm", "run", "build"], "cwd": ROOT / "frontend"})
         else:
             plan.append("SKIP: frontend node_modules is absent; rerun with --execute --install-deps on a trusted network.")
-    elif frontend["present"]:
-        plan.append("SKIP: frontend package.json has no build script.")
     else:
         plan.append("INFO: no frontend package.json found.")
 
