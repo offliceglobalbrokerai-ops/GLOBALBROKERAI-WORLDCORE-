@@ -287,10 +287,10 @@ class OmegaEvidenceFunctionRuntime:
             target = data.get("function_id", function_id)
             result = {"evidence": self.get_evidence(target)}
         elif sequence <= 40:
-            target = data.get("function_id")
+            target = data.get("function_id", function_id)
             status = data.get("status")
             if not isinstance(target, str) or not target:
-                raise ValueError("function_id is required")
+                raise ValueError("function_id must be non-empty text")
             if not isinstance(status, str) or not status:
                 raise ValueError("status is required")
             if status is None:
@@ -304,10 +304,10 @@ class OmegaEvidenceFunctionRuntime:
             target = data.get("function_id", function_id)
             result = {"history": self.store.history(target)}
         elif sequence <= 60:
-            target = data.get("function_id")
+            target = data.get("function_id", function_id)
             operation = data.get("operation", item["name"])
             if not isinstance(target, str) or not target:
-                raise ValueError("function_id is required")
+                raise ValueError("function_id must be non-empty text")
             result = {"activity": self.record_activity(
                 target, operation, str(data.get("actor", "omega")),
                 str(data.get("outcome", "recorded")), data.get("details", {})
