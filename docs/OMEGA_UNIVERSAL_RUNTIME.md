@@ -14,8 +14,8 @@ detection.
   CPU count, best-effort RAM and disk observations, Android/Termux and container hints.
 - Adaptive profiles: minimum, standard, performance and server, with bounded worker
   and task concurrency.
-- Explicit lifecycle wrapper: inspect, validate an already initialized OMEGA control
-  plane, and stop the wrapper. Successful validation reports the state as ready, not as executing business work. Startup checks only the OMEGA authority registry entry; full status, catalog, agent and connector diagnostics are deferred until explicitly requested so they do not delay process startup.
+- Explicit lifecycle wrapper: inspect, validate the OMEGA control authority, and stop the wrapper. Successful validation reports the state as ready, not as executing business work. Startup checks only the OMEGA authority registry entry.
+- Lazy OMEGA service initialization: constructing `OmegaControlPlane` registers/enables the authority without immediately creating the ten function registries, agent database, coordination engine, service bindings or function runtimes. Those services initialize once, under a lock, on first access. Full status, catalog, agent and connector diagnostics therefore remain on-demand.
 - CLI diagnostics: `worldcore-omega-runtime inspect` and
   `worldcore-omega-runtime profile`; add `--json` for machine-readable output.
 - Unit tests for profile selection, lifecycle and fail-closed behavior.
@@ -23,8 +23,8 @@ detection.
 ## Safety and scope
 
 This increment does not execute shell commands, plugins, external connectors or
-business subfunctions. Runtime start checks the existing control plane's read-only
-status and enabled authority; it does not start all ten OMEGA functions or certify
+business subfunctions. Runtime start checks the existing control plane's enabled
+authority only; it does not force lazy service initialization or run full diagnostics. it does not start all ten OMEGA functions or certify
 their 1,000 registered subfunctions as operational. It does not install OS services,
 configure automatic startup, expose network ports, or claim production readiness.
 
