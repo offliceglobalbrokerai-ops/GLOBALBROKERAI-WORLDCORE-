@@ -18,6 +18,7 @@
 - Approval and rejection require a bound approval_identity_provider.verify_approval adapter returning a verified identity and the exact omega:approval:<action> scope.
 - Execution planning remains blocked until the exact approval_case_id from a verified approval is supplied for the same tenant/case.
 - A material change invalidates the previous approval and blocks further planning until reapproval.
+- Chain execution validates every requested capability ID and tenant/case scope before the first write. Each successful step is committed separately; a later runtime failure does not roll back earlier completed steps.
 - Nested credentials and runtime-reserved underscore fields are removed or redacted before decision processing, persistence, and evidence recording.
 - The runtime creates recommendations, records, and plans; it does not invoke external integrations or execute real-world actions. execution_authorized remains false.
 
@@ -46,6 +47,8 @@ Run locally, without GitHub Actions:
 python -m pytest tests/test_omega_decision_center.py
 python -m pytest tests/test_omega_decision_function.py
 python -m pytest tests/test_ai_decision_center_bridge.py
+python -m pytest tests/test_ai_orchestrator_500.py
+ruff check worldcore/omega.py worldcore/omega_decision_center.py worldcore/omega_decision_capabilities.py worldcore/ai/capability_runtime.py worldcore/ai/central_coordination.py tests/test_omega_decision_center.py tests/test_ai_decision_center_bridge.py
 ```
 
 The pre-test suite includes representative execution coverage for all 25 domain groups, plus approval invalidation, credential redaction, tenant isolation, optimistic revisions, and the live AI Orchestrator bridge. It does not yet prove 500 individually unique business algorithms; each catalog entry is bound to the appropriate group execution path.
