@@ -364,6 +364,7 @@ def create_app(
     kernel = Kernel(database_path)
     omega = OmegaControlPlane(kernel)
     application.state.ai_central_coordination.agent_fleet = omega.agent_fleet
+    application.state.ai_central_coordination.omega_control_plane = omega
     agent_provider = os.environ.get("WORLDCORE_AGENT_PROVIDER", "").strip()
     agent_model = os.environ.get("WORLDCORE_AGENT_MODEL", "").strip()
     if bool(agent_provider) != bool(agent_model):
