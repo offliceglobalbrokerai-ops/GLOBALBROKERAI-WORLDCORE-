@@ -105,8 +105,9 @@ class AgentTaskStore:
                 self._connection.execute(
                     "ALTER TABLE omega_agent_tasks ADD COLUMN cancel_requested INTEGER NOT NULL DEFAULT 0"
                 )
+            self._connection.execute("DROP INDEX IF EXISTS idx_omega_agent_tasks_queue")
             self._connection.execute(
-                "CREATE INDEX IF NOT EXISTS idx_omega_agent_tasks_queue "
+                "CREATE INDEX idx_omega_agent_tasks_queue "
                 "ON omega_agent_tasks(tenant_id,state,cancel_requested,created_at,task_id)"
             )
 
