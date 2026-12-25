@@ -188,3 +188,28 @@ def test_control_plane_api_exposes_ten_main_functions_under_one_root(tmp_path):
     assert catalog["root_function"]["kind"] == "control_root"
     assert all(item["kind"] == "main_function" for item in catalog["main_functions"])
     assert catalog["total_subfunction_count"] == 1000
+
+
+def test_omega_runs_bounded_cross_function_chain_and_reports_failures(tmp_path):
+    omega = OmegaControlPlane(Kernel(tmp_path / "omega-function-chain.sqlite3"))
+    item = omega.integration_function_registry.list_subfunctions()[0]
+
+    result = omega.execute_main_function_chain(
+        [
+            {
+                "function_id": item["function_id"],
+                "payload": {"contract": {"contract_id": "chain-test"}},
+            },
+            {"function_id": "unknown.omega.function.001", "payload": {}},
+        ],
+        stop_on_error=False,
+    )
+
+    assert result["status"] == "partial"
+    assert result["requested_count"] == 2
+    assert result["processed_count"] == 2
+    assert result["completed_count"] == 1
+    assert result["failed_count"] == 1
+    assert result["results"][0]["result"]["result"]["connector_invoked"] is False
+    assert result["results"][1]["error_type"] == "KeyError"
+    assert result["production_autonomy_enabled"] is False
