@@ -134,9 +134,12 @@ class OmegaExecutionTaskStore:
         data = {} if payload is None else payload
         if not isinstance(data, dict) or len(data) > _MAX_PAYLOAD_FIELDS:
             raise ValueError("payload must be an object with at most 64 fields")
-        encoded = json.dumps(
-            data, ensure_ascii=False, sort_keys=True, allow_nan=False
-        )
+        try:
+            encoded = json.dumps(
+                data, ensure_ascii=False, sort_keys=True, allow_nan=False
+            )
+        except (TypeError, ValueError) as exc:
+            raise ValueError("payload must contain JSON-compatible values") from exc
         if len(encoded.encode("utf-8")) > _MAX_PAYLOAD_BYTES:
             raise ValueError("payload exceeds the 1 MB pre-test limit")
         return encoded
@@ -293,7 +296,10 @@ class OmegaExecutionFunctionRuntime:
         data = {} if payload is None else payload
         if not isinstance(data, dict) or len(data) > _MAX_PAYLOAD_FIELDS:
             raise ValueError("payload must be an object with at most 64 fields")
-        encoded = json.dumps(data, ensure_ascii=False, allow_nan=False)
+        try:
+            encoded = json.dumps(data, ensure_ascii=False, allow_nan=False)
+        except (TypeError, ValueError) as exc:
+            raise ValueError("payload must contain JSON-compatible values") from exc
         if len(encoded.encode("utf-8")) > _MAX_PAYLOAD_BYTES:
             raise ValueError("payload exceeds the 1 MB pre-test limit")
         item = self.registry.get_subfunction(function_id)
