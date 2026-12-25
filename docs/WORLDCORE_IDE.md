@@ -55,7 +55,7 @@ access to install the declared Python and npm packages.
 - Backend health and connection state.
 - Provider discovery from `GET /ai/providers`.
 - Task creation and explicit execution through the task API.
-- Persistent task queue status and manual run for queued tasks.
+- Persistent task queue status and manual run for queued tasks, scoped to the signed-in account.
 - Kernel module and plugin manifest overview.
 - Typed API client and responsive dashboard layout.
 - Czech GLOBALBROKERAI public landing page with customer profiles, module
@@ -64,13 +64,17 @@ access to install the declared Python and npm packages.
 ## Not included yet
 
 - Monaco/CodeMirror source editor, terminal emulator or file explorer.
-- Full browser-based account registration and sign-in flow on the landing page.
+- Plugin package install/update controls.
 - Plugin package install/update controls.
 - Browser-based test suite and accessibility audit.
 - Production static hosting and release packaging.
 
 The dashboard never selects a paid provider automatically. The provider and
-model are explicitly displayed and submitted with each task.
+model are explicitly displayed and submitted with each task. Personal task API
+routes require an authenticated account; each personal task is stored with its
+owner ID, and list/read/run operations are restricted to that owner. Existing
+legacy tasks without an owner remain in the local database but are not exposed
+through a personal account's task list.
 
 ## GLOBALBROKERAI public landing page
 
