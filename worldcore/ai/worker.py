@@ -15,14 +15,17 @@ class TaskWorker:
         self.store = store
         self.orchestrator = orchestrator
 
-    def run_task(self, task_id: str) -> dict[str, Any] | None:
-        task = self.store.claim_task(task_id)
+    def run_task(
+        self, task_id: str, *, tenant_id: str | None = None
+    ) -> dict[str, Any] | None:
+        task = self.store.claim_task(task_id, tenant_id=tenant_id)
         if task is None:
             return None
         return self._execute(task)
 
     def run_once(self) -> dict[str, Any] | None:
-        task = self.store.claim_task()
+        # Unscoped workers process only local Free Core tasks.
+        task = self.store.claim_task(tenant_id=None)
         if task is None:
             return None
         return self._execute(task)
@@ -39,13 +42,15 @@ class TaskWorker:
             )
         except Exception as exc:
             failed = self.store.set_task_state(
-                task_id, "failed", error=type(exc).__name__
+                task_id, "failed", error=type(exc).__name__,
+                tenant_id=task.get("tenant_id"),
             )
             if failed is None:
                 raise RuntimeError("claimed task could not be marked failed") from exc
             return failed
         completed = self.store.set_task_state(
-            task_id, "succeeded", result=result.text
+            task_id, "succeeded", result=result.text,
+            tenant_id=task.get("tenant_id"),
         )
         if completed is None:
             raise RuntimeError("claimed task could not be marked succeeded")
