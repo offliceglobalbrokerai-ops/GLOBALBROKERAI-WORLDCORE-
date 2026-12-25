@@ -274,8 +274,10 @@ This milestone implements an authorization gate, not an OS sandbox. The existing
 - [x] Require test evidence and verified dependencies before marking a subfunction verified
 - [x] Record lifecycle changes in a subfunction audit ledger
 - [x] Expose read-only registry summary, list, detail and audit API
-- [ ] Seed and validate the complete 1,000-entry AI Orchestrator 001 catalogue
-- [ ] Connect registry lifecycle events to OMEGA Evidence & Subfunction Control Center's authoritative journal
-- [ ] Add role-gated administrative review and status transitions
+- [x] Seed exactly 1,000 planned AI Orchestrator 001 entries across 10 domains, 100 object types and 10 lifecycle operations; startup seeding is idempotent
+- [x] Attach the registry to AIOrchestrator and block resolution of entries that are not verified
+- [x] Add administrator-token-gated lifecycle status endpoint requiring implementation/test evidence
+- [ ] Connect registry lifecycle events to OMEGA Evidence & Subfunction Control Center's authoritative journal (submodule currently has no compatible evidence API)
+- [ ] Replace the configured administrator token with granular reviewer/admin roles and approval workflow
 - [ ] Connect registry catalogue and status UI to WORLDCORE IDE
 - [ ] Run backend tests and frontend build locally without GitHub Actions
