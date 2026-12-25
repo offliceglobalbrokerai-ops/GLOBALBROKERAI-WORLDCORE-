@@ -27,6 +27,17 @@ from worldcore.omega_execution_function import OmegaExecutionFunctionRuntime
 from worldcore.omega_execution_function_registry import OmegaExecutionFunctionRegistry
 from worldcore.omega_evidence_function import OmegaEvidenceFunctionRuntime
 from worldcore.omega_evidence_function_registry import OmegaEvidenceFunctionRegistry
+from worldcore.omega_intelligence_function import OmegaIntelligenceFunctionRuntime
+from worldcore.omega_intelligence_function_registry import OmegaIntelligenceFunctionRegistry
+from worldcore.omega_main_function_registry import OmegaMainFunctionRegistry
+from worldcore.omega_workforce_function_registry import OmegaWorkforceFunctionRegistry
+from worldcore.omega_workforce_function import OmegaWorkforceFunctionRuntime
+from worldcore.omega_resource_function_registry import OmegaResourceFunctionRegistry
+from worldcore.omega_resource_function import OmegaResourceFunctionRuntime
+from worldcore.omega_integration_function_registry import OmegaIntegrationFunctionRegistry
+from worldcore.omega_integration_function import OmegaIntegrationFunctionRuntime
+from worldcore.omega_predictive_function_registry import OmegaPredictiveFunctionRegistry
+from worldcore.omega_predictive_function import OmegaPredictiveFunctionRuntime
 from worldcore.omega_service_bindings import build_native_service_bindings
 
 
@@ -58,6 +69,24 @@ class OmegaControlPlane:
         self.governance_function_registry = OmegaGovernanceFunctionRegistry()
         self.execution_function_registry = OmegaExecutionFunctionRegistry()
         self.evidence_function_registry = OmegaEvidenceFunctionRegistry()
+        self.intelligence_function_registry = OmegaIntelligenceFunctionRegistry()
+        self.workforce_function_registry = OmegaWorkforceFunctionRegistry()
+        self.resource_function_registry = OmegaResourceFunctionRegistry()
+        self.integration_function_registry = OmegaIntegrationFunctionRegistry()
+        self.predictive_function_registry = OmegaPredictiveFunctionRegistry()
+        self.predictive_function_runtime = OmegaPredictiveFunctionRuntime(self)
+        self.main_function_registry = OmegaMainFunctionRegistry([
+            self.function_registry,
+            self.decision_function_registry,
+            self.governance_function_registry,
+            self.execution_function_registry,
+            self.evidence_function_registry,
+            self.intelligence_function_registry,
+            self.workforce_function_registry,
+            self.resource_function_registry,
+            self.integration_function_registry,
+            self.predictive_function_registry,
+        ])
         self.context = OmegaContextStore(kernel.store.database_path)
         self._services: dict[str, object] = {}
         agent_database_path = (
@@ -88,12 +117,21 @@ class OmegaControlPlane:
         self.governance_function_runtime = OmegaGovernanceFunctionRuntime(self)
         self.execution_function_runtime = OmegaExecutionFunctionRuntime(self)
         self.evidence_function_runtime = OmegaEvidenceFunctionRuntime(self)
+        self.intelligence_function_runtime = OmegaIntelligenceFunctionRuntime(self)
+        self.workforce_function_runtime = OmegaWorkforceFunctionRuntime(self)
+        self.resource_function_runtime = OmegaResourceFunctionRuntime(self)
+        self.integration_function_runtime = OmegaIntegrationFunctionRuntime(self)
         self.evidence_function_runtime.synchronize([
             self.function_registry,
             self.decision_function_registry,
             self.governance_function_registry,
             self.execution_function_registry,
             self.evidence_function_registry,
+            self.intelligence_function_registry,
+            self.workforce_function_registry,
+            self.resource_function_registry,
+            self.integration_function_registry,
+            self.predictive_function_registry,
         ])
 
     def record_decision(self, subject: str, decision: str, rationale: str = "", evidence=None, actor: str = "omega"):
@@ -275,74 +313,108 @@ class OmegaControlPlane:
         return result
 
     def list_functions(self) -> dict[str, Any]:
-        """List the complete OMEGA main-function catalog and linked subfunctions."""
+        """List the single OMEGA Central Brain, its ten internal domains and 1000 subfunctions."""
         self._require_authority()
-        brain = {
-            "parent": dict(self.function_registry.parent),
-            "subfunctions": self.function_registry.list_subfunctions(),
-            "validation": self.function_registry.validate(),
-        }
-        decision = {
-            "parent": dict(self.decision_function_registry.parent),
-            "subfunctions": self.decision_function_registry.list_subfunctions(),
-            "validation": self.decision_function_registry.validate(),
-        }
-        governance = {
-            "parent": dict(self.governance_function_registry.parent),
-            "subfunctions": self.governance_function_registry.list_subfunctions(),
-            "validation": self.governance_function_registry.validate(),
-        }
-        execution = {
-            "parent": dict(self.execution_function_registry.parent),
-            "subfunctions": self.execution_function_registry.list_subfunctions(),
-            "validation": self.execution_function_registry.validate(),
-        }
-        evidence = {
-            "parent": dict(self.evidence_function_registry.parent),
-            "subfunctions": self.evidence_function_registry.list_subfunctions(),
-            "validation": self.evidence_function_registry.validate(),
-        }
-        groups = [brain, decision, governance, execution, evidence]
+        groups = []
+        for registry in self.main_function_registry.registries:
+            groups.append({
+                "parent": dict(registry.parent),
+                "subfunctions": registry.list_subfunctions(),
+                "validation": registry.validate(),
+            })
         for group in groups:
+            group["parent"]["kind"] = "internal_domain"
             group["parent"]["evidence_controller"] = self.evidence_function_registry.parent["function_id"]
+        graph_validation = self.main_function_registry.validate()
+        root = self.main_function_registry.list_main_functions()[0]
+        all_subfunctions = self.main_function_registry.list_subfunctions()
         return {
-            **brain,
-            "main_functions": [group["parent"] for group in groups],
+            "parent": root,
+            "subfunctions": all_subfunctions,
+            "validation": graph_validation,
+            "main_functions": [root],
             "function_groups": groups,
-            "main_function_count": len(groups),
-            "total_subfunction_count": sum(
-                group["validation"]["subfunction_count"] for group in groups
-            ),
-            "all_links_valid": all(group["validation"]["valid"] for group in groups),
+            "main_function_count": 1,
+            "internal_domain_count": graph_validation["domain_count"],
+            "total_subfunction_count": graph_validation["subfunction_count"],
+            "all_links_valid": graph_validation["valid"],
+            "dependency_count": graph_validation["dependency_count"],
         }
 
     def list_main_functions(self) -> dict[str, Any]:
-        """Return all registered OMEGA main functions and their linked subfunctions."""
+        """Return the one OMEGA root and its internal capability domains."""
         self._require_authority()
         catalog = self.list_functions()
         return {
             "main_functions": catalog["main_functions"],
             "function_groups": catalog["function_groups"],
             "main_function_count": catalog["main_function_count"],
+            "internal_domain_count": catalog["internal_domain_count"],
             "total_subfunction_count": catalog["total_subfunction_count"],
             "all_links_valid": catalog["all_links_valid"],
         }
 
     def validate_all_function_links(self) -> dict[str, Any]:
-        """Validate parent links for all registered OMEGA main functions."""
+        """Validate all 1000 subfunctions under the single OMEGA root."""
         self._require_authority()
-        brain = self.function_registry.validate()
-        decision = self.decision_function_registry.validate()
-        governance = self.governance_function_registry.validate()
-        execution = self.execution_function_registry.validate()
-        evidence = self.evidence_function_registry.validate()
-        validations = [brain, decision, governance, execution, evidence]
+        graph = self.main_function_registry.validate()
+        validations = [registry.validate() for registry in self.main_function_registry.registries]
+        return {**graph, "functions": validations}
+
+    def list_intelligence_functions(self) -> dict[str, Any]:
+        """List function 006 and its 100 registered intelligence capabilities."""
+        self._require_authority()
         return {
-            "valid": all(item["valid"] for item in validations),
-            "main_function_count": len(validations),
-            "total_subfunction_count": sum(item["subfunction_count"] for item in validations),
-            "functions": validations,
+            "parent": dict(self.intelligence_function_registry.parent),
+            "subfunctions": self.intelligence_function_registry.list_subfunctions(),
+            "validation": self.intelligence_function_registry.validate(),
+            "capabilities": self.intelligence_function_runtime.list_capabilities(),
         }
+
+    def execute_intelligence_subfunction(
+        self, function_id: str, payload: dict[str, Any] | None = None
+    ) -> dict[str, Any]:
+        """Request a registered intelligence capability; mutations remain disabled."""
+        self._require_authority()
+        result = self.intelligence_function_runtime.execute(function_id, payload)
+        self.evidence_function_runtime.record_activity(
+            function_id, "intelligence_subfunction.request",
+            actor=str((payload or {}).get("actor", "omega")),
+            outcome=str(result.get("status", "adapter_required")),
+            details={"executed": result.get("executed", False),
+                     "mutation_applied": result.get("mutation_applied", False)},
+        )
+        return result
+
+    def list_workforce_functions(self) -> dict[str, Any]:
+        """List function 007 and its 100 registered workforce capabilities."""
+        self._require_authority()
+        return {
+            "parent": dict(self.workforce_function_registry.parent),
+            "subfunctions": self.workforce_function_registry.list_subfunctions(),
+            "validation": self.workforce_function_registry.validate(),
+            "capabilities": self.workforce_function_runtime.list_capabilities(),
+        }
+
+    def execute_workforce_subfunction(
+        self, function_id: str, payload: dict[str, Any] | None = None
+    ) -> dict[str, Any]:
+        """Run a read-only workforce capability; agent dispatch remains disabled."""
+        self._require_authority()
+        result = self.workforce_function_runtime.execute(function_id, payload)
+        self.evidence_function_runtime.record_activity(
+            function_id, "workforce_subfunction.request",
+            actor=str((payload or {}).get("actor", "omega")),
+            outcome=str(result.get("status", "failed")),
+            details={"executed": result.get("executed", False),
+                     "mutation_applied": result.get("mutation_applied", False)},
+        )
+        self.kernel.record_event(
+            "omega.workforce.subfunction.executed",
+            {"function_id": function_id, "mutation_applied": False},
+            actor_id=str((payload or {}).get("actor", "omega"))[:120],
+        )
+        return result
 
     def validate_function_links(self) -> dict[str, Any]:
         """Verify that all 100 registered subfunctions point to the main function."""
@@ -471,7 +543,10 @@ class OmegaControlPlane:
         registries = [
             self.function_registry, self.decision_function_registry,
             self.governance_function_registry, self.execution_function_registry,
-            self.evidence_function_registry,
+            self.evidence_function_registry, self.intelligence_function_registry,
+            self.workforce_function_registry, self.resource_function_registry,
+            self.integration_function_registry,
+            self.predictive_function_registry,
         ]
         expected = {
             item["function_id"]: item["parent_function_id"]
@@ -486,7 +561,7 @@ class OmegaControlPlane:
             if expected[function_id] != actual[function_id]
         )
         return {
-            "valid": not missing and not unexpected and not mismatched and len(expected) == 500,
+            "valid": not missing and not unexpected and not mismatched and len(expected) == 1000,
             "expected_count": len(expected),
             "evidence_count": len(actual),
             "linked_count": len(set(expected) & set(actual)) - len(mismatched),
@@ -497,7 +572,7 @@ class OmegaControlPlane:
         }
 
     def list_subfunction_evidence(self, parent_function_id: str | None = None,
-                                  status: str | None = None, limit: int = 500):
+                                  status: str | None = None, limit: int = 1000):
         self._require_authority()
         return self.evidence_function_runtime.list_evidence(parent_function_id, status, limit)
 
@@ -506,12 +581,14 @@ class OmegaControlPlane:
         return self.evidence_function_runtime.get_evidence(function_id)
 
     def synchronize_subfunction_evidence(self):
-        """Register evidence records for all subfunctions across all five OMEGA functions."""
+        """Register evidence records for all subfunctions across all ten OMEGA functions."""
         self._require_authority()
         registries = [
             self.function_registry, self.decision_function_registry,
             self.governance_function_registry, self.execution_function_registry,
-            self.evidence_function_registry,
+            self.evidence_function_registry, self.intelligence_function_registry,
+            self.workforce_function_registry, self.resource_function_registry,
+            self.integration_function_registry,
         ]
         result = self.evidence_function_runtime.synchronize(registries)
         self.kernel.record_event("omega.subfunction_evidence.synchronized", result, actor_id="omega")
@@ -705,6 +782,80 @@ class OmegaControlPlane:
         self._require_authority()
         return self.coordination.cancel_workflow(workflow_id)
 
+    def list_resource_functions(self) -> dict[str, Any]:
+        """List function 008 and its 100 registered infrastructure capabilities."""
+        self._require_authority()
+        return {
+            "parent": dict(self.resource_function_registry.parent),
+            "subfunctions": self.resource_function_registry.list_subfunctions(),
+            "validation": self.resource_function_registry.validate(),
+            "capabilities": self.resource_function_runtime.list_capabilities(),
+        }
+
+    def list_predictive_functions(self) -> dict[str, Any]:
+        """List function 010 and its 100 predictive coordination capabilities."""
+        self._require_authority()
+        return {
+            "parent": dict(self.predictive_function_registry.parent),
+            "subfunctions": self.predictive_function_registry.list_subfunctions(),
+            "validation": self.predictive_function_registry.validate(),
+            "runtime_status": "native_local_read_only",
+            "runtime_connected": True,
+            "capabilities": self.predictive_function_runtime.list_capabilities(),
+        }
+
+    def execute_predictive_subfunction(self, function_id: str, payload: dict[str, Any] | None = None) -> dict[str, Any]:
+        """Run one native OMEGA 010 analysis capability without production mutations."""
+        self._require_authority()
+        result = self.predictive_function_runtime.execute(function_id, payload)
+        self.evidence_function_runtime.record_activity(
+            function_id, "predictive_subfunction.request",
+            actor=str((payload or {}).get("actor", "omega")),
+            outcome=str(result.get("status", "failed")),
+            details={"executed": result.get("executed", False),
+                     "mutation_applied": result.get("mutation_applied", False),
+                     "sequence": result.get("sequence")},
+        )
+        return result
+
+    def execute_predictive_chain(self, payloads: dict[int | str, dict[str, Any]]) -> dict[str, Any]:
+        """Execute explicitly supplied OMEGA 010 steps in ascending sequence order."""
+        self._require_authority()
+        result = self.predictive_function_runtime.execute_chain(payloads)
+        for item in result["results"]:
+            self.evidence_function_runtime.record_activity(
+                item["function_id"], "predictive_subfunction.chain_request",
+                actor="omega", outcome=item.get("status", "failed"),
+                details={"executed": item.get("executed", False),
+                         "mutation_applied": item.get("mutation_applied", False)},
+            )
+        return result
+    def list_integration_functions(self) -> dict[str, Any]:
+        """List function 009 and its 100 registered integration contracts."""
+        self._require_authority()
+        return {
+            "parent": dict(self.integration_function_registry.parent),
+            "subfunctions": self.integration_function_registry.list_subfunctions(),
+            "validation": self.integration_function_registry.validate(),
+            "runtime_status": "registry_only",
+            "runtime_connected": False,
+        }
+
+    def execute_resource_subfunction(
+        self, function_id: str, payload: dict[str, Any] | None = None
+    ) -> dict[str, Any]:
+        """Inspect local infrastructure resources without changing system state."""
+        self._require_authority()
+        result = self.resource_function_runtime.execute(function_id, payload)
+        self.evidence_function_runtime.record_activity(
+            function_id, "resource_subfunction.request",
+            actor=str((payload or {}).get("actor", "omega")),
+            outcome=str(result.get("status", "failed")),
+            details={"executed": result.get("executed", False),
+                     "mutation_applied": result.get("mutation_applied", False)},
+        )
+        return result
+
     def status(self) -> dict[str, Any]:
         """Return operational state without implying deployment certification."""
         authority = self.kernel.registry.get(self.module_id)
@@ -734,6 +885,7 @@ class OmegaControlPlane:
                 "decision_engine": {"version": self.decision_engine.version, "execution_enabled": False},
             },
             "context_intelligence": self.context.summary(),
+            "function_catalog": self.main_function_registry.validate(),
             "modules": [
                 {
                     "module_id": item.module_id,
@@ -849,6 +1001,7 @@ class OmegaControlPlane:
         plugin_engine = self._services.get("plugin_engine")
         if plugin_engine is not None and plugin_engine.get(module_id) is not None:
             previous = self.kernel.registry.get(module_id)
+            previous_state = previous.state if previous is not None else None
             entry = plugin_engine.enable(module_id)
             event = Event("kernel.plugin.enabled", {"plugin_id": module_id})
             try:
@@ -859,7 +1012,8 @@ class OmegaControlPlane:
                     actor_id="omega",
                 )
             except Exception:
-                self.kernel.registry.restore(module_id, previous.state)
+                if previous_state is not None:
+                    self.kernel.registry.restore(module_id, previous_state)
                 raise
             if committed:
                 self.kernel.publish_committed_event(event, committed=committed)
@@ -874,6 +1028,7 @@ class OmegaControlPlane:
         plugin_engine = self._services.get("plugin_engine")
         if plugin_engine is not None and plugin_engine.get(module_id) is not None:
             previous = self.kernel.registry.get(module_id)
+            previous_state = previous.state if previous is not None else None
             entry = plugin_engine.disable(module_id)
             event = Event("kernel.plugin.disabled", {"plugin_id": module_id})
             try:
@@ -884,7 +1039,8 @@ class OmegaControlPlane:
                     actor_id="omega",
                 )
             except Exception:
-                self.kernel.registry.restore(module_id, previous.state)
+                if previous_state is not None:
+                    self.kernel.registry.restore(module_id, previous_state)
                 raise
             if committed:
                 self.kernel.publish_committed_event(event, committed=committed)

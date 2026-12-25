@@ -16,13 +16,13 @@ def test_evidence_registry_has_100_linked_subfunctions(tmp_path):
     finally:
         kernel.close()
 
-def test_evidence_center_manages_all_500_subfunctions(tmp_path):
+def test_evidence_center_manages_all_1000_subfunctions(tmp_path):
     kernel = Kernel(tmp_path / "evidence-global.db")
     try:
         omega = OmegaControlPlane(kernel)
         catalog = omega.list_functions()
-        assert catalog["main_function_count"] == 5
-        assert catalog["total_subfunction_count"] == 500
+        assert catalog["main_function_count"] == 10
+        assert catalog["total_subfunction_count"] == 1000
         assert catalog["all_links_valid"] is True
         assert all(
             group["parent"]["evidence_controller"] == OMEGA_EVIDENCE_CENTER_ID
@@ -30,12 +30,21 @@ def test_evidence_center_manages_all_500_subfunctions(tmp_path):
         )
         links = omega.validate_subfunction_evidence_links()
         assert links["valid"] is True
-        assert links["expected_count"] == 500
-        assert links["evidence_count"] == 500
+        assert links["expected_count"] == 1000
+        assert links["evidence_count"] == 1000
         evidence = omega.synchronize_subfunction_evidence()
-        assert evidence["registered_count"] == 500
-        assert evidence["evidence_count"] == 500
-        assert omega.list_evidence_function_capabilities()["managed_scope"] == "all_omega_subfunctions"
+        assert evidence["registered_count"] == 1000
+        assert evidence["evidence_count"] == 1000
+        assert evidence["main_function_count"] == 10
+        assert evidence["expected_subfunction_count"] == 1000
+        assert evidence["coverage_valid"] is True
+        assert set(evidence["subfunctions_per_main"].values()) == {100}
+        capabilities = omega.list_evidence_function_capabilities()
+        assert capabilities["managed_scope"] == "all_omega_subfunctions"
+        assert capabilities["managed_main_functions"] == 10
+        assert capabilities["managed_subfunctions"] == 1000
+        assert capabilities["subfunctions_per_main"] == 100
+        assert len(omega.list_subfunction_evidence()) == 1000
     finally:
         kernel.close()
 
@@ -67,9 +76,9 @@ def test_evidence_sync_refreshes_metadata_without_resetting_lifecycle(tmp_path):
         omega.transition_subfunction_evidence(function_id, "active", "operator", "approved")
         result = omega.synchronize_subfunction_evidence()
         evidence = omega.get_subfunction_evidence(function_id)
-        assert result["registered_count"] == 500
+        assert result["registered_count"] == 1000
         assert result["created_count"] == 0
-        assert result["refreshed_count"] == 500
+        assert result["refreshed_count"] == 1000
         assert evidence["status"] == "active"
         assert evidence["metadata"]["function_id"] == function_id
         assert evidence["metadata"]["name"]

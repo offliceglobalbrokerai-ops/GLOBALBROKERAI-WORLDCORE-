@@ -62,6 +62,41 @@ class OmegaSubfunctionRuntime:
             97: self._version_info,
             100: self._self_check,
         }
+        self.validate_coverage()
+
+    def validate_coverage(self) -> dict[str, Any]:
+        """Guarantee every registered sequence has exactly one executable route."""
+        registered = {
+            item["sequence"] for item in self.registry.list_subfunctions()
+        }
+        native = set(self._handlers)
+        adapter = set(self.adapters._specs)
+        overlap = native & adapter
+        missing = registered - (native | adapter)
+        unknown = (native | adapter) - registered
+        if overlap or missing or unknown or registered != set(range(1, 101)):
+            raise RuntimeError(
+                "OMEGA Central Brain dispatch coverage is invalid: "
+                f"overlap={sorted(overlap)}, missing={sorted(missing)}, "
+                f"unknown={sorted(unknown)}"
+            )
+        adapter_report = self.adapters.describe()
+        if adapter_report["awaiting_service_binding"]:
+            unavailable = [
+                item["sequence"] for item in adapter_report["adapters"]
+                if item["status"] != "connected"
+            ]
+            raise RuntimeError(
+                f"OMEGA adapter services are not bound for sequences: {unavailable}"
+            )
+        return {
+            "valid": True,
+            "registered": len(registered),
+            "native_handlers": len(native),
+            "adapter_handlers": len(adapter),
+            "dispatchable": len(native | adapter),
+            "unmapped": [],
+        }
 
     def list_capabilities(self) -> dict[str, Any]:
         entries = self.registry.list_subfunctions()
@@ -75,6 +110,9 @@ class OmegaSubfunctionRuntime:
             "adapter_connected": adapters["connected"],
             "adapter_binding_pending": adapters["awaiting_service_binding"],
             "adapter_required": adapters["awaiting_service_binding"],
+            "dispatch_ready": len(self._handlers) + adapters["connected"],
+            "dispatch_unmapped": 100 - len(self._handlers) - adapters["connected"],
+            "coverage": self.validate_coverage(),
             "adapters": adapters,
             "capabilities": [
                 {

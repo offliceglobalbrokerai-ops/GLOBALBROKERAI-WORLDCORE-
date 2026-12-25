@@ -121,3 +121,20 @@ The coordination panel is integrated into the OMEGA frontend. Its controls call 
 ## Verification status
 
 Regression coverage is added in `tests/test_omega_coordination.py`, `tests/test_agent_adapter.py`, and `tests/test_agents.py`. The new workflow tests, existing agent dispatcher tests, frontend build and API integration suite have not been executed in this environment. No GitHub Actions workflow was added or invoked. OMEGA remains in development readiness and is not production certified.
+
+## OMEGA Resource & Infrastructure Center — function 008
+
+The eighth OMEGA main function registers 100 stable resource and infrastructure
+subfunction IDs under `omega.resource_infrastructure_center.001` through
+`.100`. Its local read-only runtime reports host platform, logical CPU count,
+available memory measurements where the operating system exposes them, disk
+capacity and OMEGA kernel/module health. Each request is recorded in the kernel
+event journal and the OMEGA evidence controller.
+
+The initial implementation deliberately does not allocate or resize resources,
+change infrastructure configuration, execute backup or restore operations,
+connect to cloud providers, or measure remote infrastructure. Those operations
+must be introduced later through separately authenticated, tenant-scoped,
+reviewed and audited adapters. Function 008 depends on functions 001–007 and
+brings the OMEGA catalogue to eight main functions and 800 registered
+subfunctions. Registration and local inventory do not imply production readiness.

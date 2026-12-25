@@ -138,3 +138,30 @@ def test_remaining_adapter_services_are_bound_and_fail_closed(tmp_path):
         assert tests["result"]["executed_by_omega"] is False
     finally:
         kernel.close()
+
+
+
+def test_runtime_has_exact_executable_dispatch_for_all_100_subfunctions(tmp_path):
+    kernel = Kernel(tmp_path / "omega-complete-coverage.db")
+    try:
+        omega = OmegaControlPlane(kernel)
+        runtime = omega.subfunction_runtime
+        coverage = runtime.validate_coverage()
+        capabilities = runtime.list_capabilities()
+
+        assert coverage == {
+            "valid": True,
+            "registered": 100,
+            "native_handlers": 39,
+            "adapter_handlers": 61,
+            "dispatchable": 100,
+            "unmapped": [],
+        }
+        assert capabilities["dispatch_ready"] == 100
+        assert capabilities["dispatch_unmapped"] == 0
+        assert all(
+            item["execution_status"] in {"implemented", "adapter_connected"}
+            for item in capabilities["capabilities"]
+        )
+    finally:
+        kernel.close()

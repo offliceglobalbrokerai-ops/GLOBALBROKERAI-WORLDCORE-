@@ -16,7 +16,7 @@ _NAMES = [
     "Klasifikace governance požadavků",
     "Identifikace řízené oblasti",
     "Kontrola rozsahu governance",
-    "Kontrola úplnosti zadání",
+    "Kontrola úplnosti governance zadání",
     "Evidence governance případů",
     "Prioritizace governance požadavků",
     "Přiřazení vlastníka oblasti",
@@ -24,7 +24,7 @@ _NAMES = [
     "Vytvoření governance kontextu",
     "Evidence systémových modulů",
     "Přehled registrovaných modulů",
-    "Kontrola stavu modulů",
+    "Governance kontrola stavu modulů",
     "Kontrola závislostí modulů",
     "Kontrola vlastnictví modulů",
     "Identifikace kritických modulů",
@@ -57,7 +57,7 @@ _NAMES = [
     "Kontrola dostupnosti identity služby",
     "Ověření platnosti identity důkazů",
     "Kontrola identity a jejího rozsahu",
-    "Kontrola delegovaných pravomocí",
+    "Kontrola delegovaných governance pravomocí",
     "Detekce konfliktů pravomocí",
     "Kontrola expirace oprávnění",
     "Kontrola odvolání oprávnění",
@@ -66,7 +66,7 @@ _NAMES = [
     "Kontrola aktivního řídicího jádra",
     "Kontrola pravomocí správce",
     "Kontrola lidského dohledu",
-    "Kontrola povinného schválení",
+    "Kontrola povinného governance schválení",
     "Kontrola nezávislého schvalovatele",
     "Kontrola koncentrace pravomocí",
     "Kontrola nouzového režimu",
@@ -155,15 +155,64 @@ class OmegaGovernanceFunctionRuntime:
         self.omega = omega
         self.registry = omega.governance_function_registry
 
+    @staticmethod
+    def _inspection_route(sequence: int) -> str:
+        """Name the shared handler family used by each numbered dispatch route."""
+        if 1 <= sequence <= 10:
+            return "governance_request_inspection"
+        if 11 <= sequence <= 20 or sequence == 94:
+            return "module_registry_inspection"
+        if 21 <= sequence <= 30 or sequence in {92, 93}:
+            return "capability_grant_inspection"
+        if 31 <= sequence <= 40:
+            return "access_control_inspection"
+        if 41 <= sequence <= 50:
+            return "identity_and_delegation_inspection"
+        if 51 <= sequence <= 60:
+            return "authority_and_oversight_inspection"
+        if 61 <= sequence <= 70:
+            return "policy_change_proposal_inspection"
+        if 71 <= sequence <= 80:
+            return "compliance_and_audit_inspection"
+        if 81 <= sequence <= 90:
+            return "governance_risk_inspection"
+        if sequence == 91 or 95 <= sequence <= 98:
+            return "governance_reporting_inspection"
+        if sequence == 99:
+            return "governance_self_check"
+        if sequence == 100:
+            return "governance_center_health_check"
+        raise ValueError("sequence must be between 1 and 100")
+
+    def validate_coverage(self) -> dict[str, Any]:
+        items = self.registry.list_subfunctions()
+        sequences = [item["sequence"] for item in items]
+        if sequences != list(range(1, 101)):
+            raise ValueError("Governance dispatch must cover sequences 1 through 100 exactly")
+        routes = {self._inspection_route(sequence) for sequence in sequences}
+        return {
+            "valid": True,
+            "registered": len(items),
+            "dispatch_ready": len(sequences),
+            "distinct_shared_handler_families": len(routes),
+            "execution_mode": "shared_read_only_inspection_handlers",
+        }
+
     def list_capabilities(self) -> dict[str, Any]:
         items = self.registry.list_subfunctions()
+        coverage = self.validate_coverage()
         return {
             "parent_function_id": OMEGA_GOVERNANCE_CENTER_ID,
-            "total": 100, "implemented": 100, "adapter_required": 0,
+            "total": len(items),
+            "registered": len(items),
+            "dispatch_ready": coverage["dispatch_ready"],
+            "distinct_shared_handler_families": coverage["distinct_shared_handler_families"],
+            "execution_mode": coverage["execution_mode"],
             "read_only": True, "policy_mutations_enabled": False,
             "capabilities": [{
                 **item,
                 "execution_status": "read_only_inspection",
+                "handler_family": self._inspection_route(item["sequence"]),
                 "mutation_status": "proposal_only" if 61 <= item["sequence"] <= 70 else "not_applicable",
             } for item in items],
         }
@@ -174,6 +223,8 @@ class OmegaGovernanceFunctionRuntime:
         data = {} if payload is None else payload
         if not isinstance(data, dict) or len(data) > 64:
             raise ValueError("payload must be an object with at most 64 fields")
+        if any(not isinstance(key, str) or not key for key in data):
+            raise ValueError("payload keys must be non-empty text")
         item = self.registry.get_subfunction(function_id)
         if item is None:
             raise KeyError("Unknown OMEGA Governance Center subfunction")
@@ -188,9 +239,17 @@ class OmegaGovernanceFunctionRuntime:
             subject = data.get("subject", "")
             if not isinstance(subject, str) or len(subject) > 300:
                 raise ValueError("subject must be text up to 300 characters")
+            scope = data.get("scope", "unspecified")
+            owner = data.get("owner")
+            priority = data.get("priority", "normal")
+            if not isinstance(scope, str) or len(scope) > 200:
+                raise ValueError("scope must be text up to 200 characters")
+            if owner is not None and (not isinstance(owner, str) or len(owner) > 200):
+                raise ValueError("owner must be text up to 200 characters")
+            if not isinstance(priority, str) or len(priority) > 40:
+                raise ValueError("priority must be text up to 40 characters")
             return {"request_valid": bool(subject.strip()), "subject": subject.strip(),
-                    "scope": data.get("scope", "unspecified"),
-                    "owner": data.get("owner"), "priority": data.get("priority", "normal"),
+                    "scope": scope.strip(), "owner": owner, "priority": priority.strip(),
                     "recorded": False, "human_review_required": True}
         if sequence <= 20 or sequence in {94}:
             modules = omega.kernel.list_modules()
@@ -229,7 +288,7 @@ class OmegaGovernanceFunctionRuntime:
         if sequence <= 70:
             module_id, capability = data.get("module_id"), data.get("capability")
             action = data.get("action", "propose")
-            if action not in {"propose", "grant", "revoke"}:
+            if not isinstance(action, str) or action not in {"propose", "grant", "revoke"}:
                 raise ValueError("action must be propose, grant or revoke")
             if not isinstance(module_id, str) or not module_id.strip():
                 raise ValueError("module_id is required")
@@ -267,7 +326,8 @@ class OmegaGovernanceFunctionRuntime:
                     "export_created": False}
         if sequence == 99:
             return {"registry": self.registry.validate(),
-                    "capability_coverage": self.list_capabilities()["implemented"],
+                    "capability_coverage": self.list_capabilities()["dispatch_ready"],
+                    "distinct_shared_handler_families": self.list_capabilities()["distinct_shared_handler_families"],
                     "audit_integrity": omega.audit_integrity(),
                     "policy_mutations_enabled": False}
         return {"registry": self.registry.validate(),

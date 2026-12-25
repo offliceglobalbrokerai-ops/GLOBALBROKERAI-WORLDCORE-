@@ -25,13 +25,13 @@ def test_governance_is_connected_to_global_omega_catalog(tmp_path):
     try:
         omega = OmegaControlPlane(kernel)
         catalog = omega.list_functions()
-        assert catalog["main_function_count"] == 5
-        assert catalog["total_subfunction_count"] == 500
+        assert catalog["main_function_count"] == 8
+        assert catalog["total_subfunction_count"] == 800
         assert catalog["all_links_valid"] is True
         validation = omega.validate_all_function_links()
         assert validation["valid"] is True
-        assert validation["main_function_count"] == 5
-        assert validation["total_subfunction_count"] == 500
+        assert validation["main_function_count"] == 8
+        assert validation["total_subfunction_count"] == 800
     finally:
         kernel.close()
 
@@ -83,5 +83,62 @@ def test_governance_rejects_unknown_function_and_invalid_payload(tmp_path):
                 f"{OMEGA_GOVERNANCE_CENTER_ID}.066",
                 {"module_id": 1, "capability": "x", "action": "grant"},
             )
+    finally:
+        kernel.close()
+
+
+
+def test_governance_capabilities_report_dispatch_and_shared_handlers(tmp_path):
+    kernel = Kernel(tmp_path / "governance-capabilities.db")
+    try:
+        omega = OmegaControlPlane(kernel)
+        capabilities = omega.governance_function_runtime.list_capabilities()
+        assert capabilities["registered"] == 100
+        assert capabilities["dispatch_ready"] == 100
+        assert capabilities["distinct_shared_handler_families"] == 12
+        assert capabilities["execution_mode"] == "shared_read_only_inspection_handlers"
+        assert "implemented" not in capabilities
+        assert all(item["handler_family"] for item in capabilities["capabilities"])
+        assert capabilities["policy_mutations_enabled"] is False
+    finally:
+        kernel.close()
+
+
+def test_governance_rejects_malformed_request_fields_and_action(tmp_path):
+    kernel = Kernel(tmp_path / "governance-malformed-input.db")
+    try:
+        omega = OmegaControlPlane(kernel)
+        request_id = f"{OMEGA_GOVERNANCE_CENTER_ID}.001"
+        with pytest.raises(ValueError):
+            omega.execute_governance_subfunction(request_id, {"scope": ["invalid"]})
+        with pytest.raises(ValueError):
+            omega.execute_governance_subfunction(request_id, {1: "invalid"})
+        proposal_id = f"{OMEGA_GOVERNANCE_CENTER_ID}.066"
+        with pytest.raises(ValueError):
+            omega.execute_governance_subfunction(
+                proposal_id,
+                {"module_id": "example.module", "capability": "example:write",
+                 "action": ["grant"]},
+            )
+    finally:
+        kernel.close()
+
+
+
+def test_governance_final_self_checks_return_coverage_without_mutation(tmp_path):
+    kernel = Kernel(tmp_path / "governance-self-checks.db")
+    try:
+        omega = OmegaControlPlane(kernel)
+        for sequence in (99, 100):
+            result = omega.execute_governance_subfunction(
+                f"{OMEGA_GOVERNANCE_CENTER_ID}.{sequence:03d}"
+            )
+            assert result["status"] == "completed"
+            assert result["mutation_applied"] is False
+            if sequence == 99:
+                assert result["result"]["capability_coverage"] == 100
+                assert result["result"]["distinct_shared_handler_families"] == 12
+            else:
+                assert result["result"]["capabilities"]["dispatch_ready"] == 100
     finally:
         kernel.close()

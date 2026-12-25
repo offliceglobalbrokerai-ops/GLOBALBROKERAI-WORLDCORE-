@@ -155,15 +155,57 @@ class OmegaExecutionFunctionRuntime:
         self.registry = omega.execution_function_registry
         self.tasks = OmegaExecutionTaskStore(omega.kernel.store.database_path)
 
+    @staticmethod
+    def _route_kind(sequence: int) -> str:
+        concrete = {
+            1: "create_task", 2: "get_task", 3: "list_tasks",
+            37: "pause_task", 38: "resume_task", 39: "cancel_task",
+            89: "complete_task",
+        }
+        return concrete.get(sequence, "record_only_placeholder")
+
+    def validate_coverage(self) -> dict[str, Any]:
+        items = self.registry.list_subfunctions()
+        sequences = [item["sequence"] for item in items]
+        expected = list(range(1, 101))
+        return {
+            "valid": sequences == expected and len(items) == 100
+                     and len({item["function_id"] for item in items}) == 100,
+            "registered": len(items),
+            "dispatch_routes": len(sequences),
+            "missing_sequences": sorted(set(expected) - set(sequences)),
+            "duplicate_sequences": sorted(
+                value for value in set(sequences) if sequences.count(value) > 1
+            ),
+        }
+
     def list_capabilities(self) -> dict[str, Any]:
+        items = self.registry.list_subfunctions()
+        capabilities = [{
+            **item,
+            "handler": self._route_kind(item["sequence"]),
+            "execution_status": (
+                "task_ledger_operation"
+                if self._route_kind(item["sequence"]) != "record_only_placeholder"
+                else "record_only_placeholder"
+            ),
+            "external_dispatch": "not_configured",
+        } for item in items]
+        concrete_count = sum(
+            item["handler"] != "record_only_placeholder" for item in capabilities
+        )
         return {
             "parent_function_id": OMEGA_EXECUTION_CENTER_ID,
-            "total": 100, "implemented": 100, "adapter_required": 0,
+            "total": len(items),
+            "dispatch_routes": len(items),
+            "implemented_stateful_routes": concrete_count,
+            "record_only_placeholder_routes": len(items) - concrete_count,
+            "distinct_handler_kinds": len({item["handler"] for item in capabilities}),
+            "execution_mode": "persistent_task_ledger_only",
             "dispatch_enabled": False,
-            "capabilities": [{
-                **item, "execution_status": "task_ledger_and_control",
-                "external_dispatch": "not_configured",
-            } for item in self.registry.list_subfunctions()],
+            "execution_authorized": False,
+            "coverage": self.validate_coverage(),
+            "capabilities": capabilities,
         }
 
     def execute(self, function_id: str, payload: dict[str, Any] | None = None) -> dict[str, Any]:
