@@ -339,7 +339,9 @@ class OmegaDecisionCenter:
             raise ValueError("tenant_id is required")
         if not isinstance(case_id, str) or not case_id.strip():
             raise ValueError("case_id is required")
-        if not isinstance(payload, dict):
+        if payload is None:
+            payload = {}
+        elif not isinstance(payload, dict):
             raise ValueError("payload must be an object")
         if not isinstance(subfunction_id, str):
             raise ValueError("subfunction_id must be text")
