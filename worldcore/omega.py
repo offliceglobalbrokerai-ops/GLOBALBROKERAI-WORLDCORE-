@@ -41,6 +41,7 @@ from worldcore.omega_external_connectors import OmegaExternalConnectorTransport
 from worldcore.omega_predictive_function_registry import OmegaPredictiveFunctionRegistry
 from worldcore.omega_predictive_function import OmegaPredictiveFunctionRuntime
 from worldcore.omega_service_bindings import build_native_service_bindings
+from worldcore.omega_value_engine import OmegaValueEngine, ValueCase
 
 
 def _serialized_omega_mutation(method):
@@ -65,6 +66,7 @@ class OmegaControlPlane:
     def __init__(self, kernel: Kernel) -> None:
         self.kernel = kernel
         self.brain = OmegaCentralBrain()
+        self.value_engine = OmegaValueEngine()
         self.function_registry = OmegaFunctionRegistry()
         self.decision_engine = OmegaDecisionEngine()
         self.decision_function_registry = OmegaDecisionFunctionRegistry()
@@ -301,6 +303,11 @@ class OmegaControlPlane:
         result["stored_decision_id"] = stored["decision_id"]
         result["context_conflict"] = stored.get("conflict")
         return result
+
+    def evaluate_customer_value(self, case: ValueCase) -> dict[str, Any]:
+        """Calculate customer-specific pilot value without executing business actions."""
+        self._require_authority()
+        return self.value_engine.evaluate(case)
 
     def prioritize_tasks(self, tasks: list[dict[str, Any]]) -> dict[str, Any]:
         """Rank operator-supplied work items without dispatching or mutating them."""
