@@ -7,7 +7,7 @@ _CONFIGS = [
   {
     "key": "scheduler",
     "id": "ai_orchestrator.005",
-    "name": "OMEGA Scheduler – Planning & Task Scheduling Center",
+    "name": "AI Orchestrator – Scheduler & Planning Center",
     "domains": [
       "Příjem požadavků",
       "Prioritizace úloh",
@@ -61,7 +61,7 @@ _CONFIGS = [
   {
     "key": "plugin_router",
     "id": "ai_orchestrator.006",
-    "name": "OMEGA Plugin Router – Plugin Routing & Lifecycle Center",
+    "name": "AI Orchestrator – Plugin Router & Lifecycle Center",
     "domains": [
       "Registr pluginů",
       "Identita pluginů",
@@ -115,7 +115,7 @@ _CONFIGS = [
   {
     "key": "memory_manager",
     "id": "ai_orchestrator.007",
-    "name": "OMEGA Memory Manager – Context & Knowledge Memory Center",
+    "name": "AI Orchestrator – Memory Manager & Context Center",
     "domains": [
       "Příjem kontextu",
       "Identifikace kontextu",
@@ -169,7 +169,7 @@ _CONFIGS = [
   {
     "key": "tool_execution",
     "id": "ai_orchestrator.008",
-    "name": "OMEGA Tool Execution – Secure Tool Execution Center",
+    "name": "AI Orchestrator – Secure Tool Execution Center",
     "domains": [
       "Registr nástrojů",
       "Popis rozhraní",
