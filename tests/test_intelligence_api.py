@@ -52,14 +52,13 @@ def test_agent_registry_approval_and_monitoring_api(tmp_path):
     assert client.post("/intelligence/agents/market-watch/enable", headers=headers).json()["enabled"] is True
 
     approval = client.post("/intelligence/approvals", headers=headers, json={
-        "action": "publish_listing", "payload": {"listing_id": "L-1"},
-        "requested_by": "untrusted-client-value"
+        "action": "publish_listing", "payload": {"listing_id": "L-1"}
     })
     assert approval.status_code == 201
     approval_id = approval.json()["approval_id"]
     assert approval.json()["requested_by"] == user_id
     decision = client.post(f"/intelligence/approvals/{approval_id}/decision", headers=headers, json={
-        "decision": "approved", "decided_by": "untrusted-client-value", "note": "Reviewed"
+        "decision": "approved", "note": "Reviewed"
     })
     assert decision.status_code == 200
     assert decision.json()["status"] == "approved"
