@@ -74,7 +74,9 @@ class CentralCoordinationRuntime:
         self.orchestrator = orchestrator
         self.task_store = task_store
 
-    def list_subfunctions(self) -> list[dict[str, str]]:
+    def list_subfunctions(self, *, domain: str | None = None) -> list[dict[str, str]]:
+        if domain not in (None, "central_ai_coordination"):
+            return []
         return [
             {
                 "id": item.subfunction_id,
