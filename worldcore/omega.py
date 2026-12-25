@@ -470,6 +470,37 @@ class OmegaControlPlane:
             )
         return result
 
+    def execute_main_function_subfunction(
+        self, function_id: str, payload: dict[str, Any] | None = None
+    ) -> dict[str, Any]:
+        """Dispatch any of the 1,000 registered subfunctions through its native runtime."""
+        self._require_authority()
+        if not isinstance(function_id, str) or not function_id:
+            raise ValueError("function_id must be non-empty text")
+        item = next(
+            (entry for entry in self.main_function_registry.list_subfunctions()
+             if entry["function_id"] == function_id),
+            None,
+        )
+        if item is None:
+            raise KeyError("Unknown OMEGA main-function subfunction")
+        dispatch = {
+            self.function_registry.parent["function_id"]: self.execute_subfunction,
+            self.decision_function_registry.parent["function_id"]: self.execute_decision_subfunction,
+            self.governance_function_registry.parent["function_id"]: self.execute_governance_subfunction,
+            self.execution_function_registry.parent["function_id"]: self.execute_execution_subfunction,
+            self.evidence_function_registry.parent["function_id"]: self.evidence_function_runtime.execute,
+            self.intelligence_function_registry.parent["function_id"]: self.execute_intelligence_subfunction,
+            self.workforce_function_registry.parent["function_id"]: self.execute_workforce_subfunction,
+            self.resource_function_registry.parent["function_id"]: self.execute_resource_subfunction,
+            self.integration_function_registry.parent["function_id"]: self.execute_integration_subfunction,
+            self.predictive_function_registry.parent["function_id"]: self.execute_predictive_subfunction,
+        }
+        handler = dispatch.get(item["domain_function_id"])
+        if handler is None:
+            raise RuntimeError("OMEGA subfunction has no registered native runtime")
+        return handler(function_id, payload)
+
     def list_decision_functions(self) -> dict[str, Any]:
         """List the second OMEGA main function and its 100 linked subfunctions."""
         self._require_authority()
