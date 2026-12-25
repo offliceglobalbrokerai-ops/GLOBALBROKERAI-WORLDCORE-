@@ -1,4 +1,4 @@
-"""Validated seven-function OMEGA hierarchy and cross-function dependency graph."""
+"""Validated eight-function OMEGA hierarchy and cross-function dependency graph."""
 from __future__ import annotations
 
 from typing import Any
@@ -10,10 +10,11 @@ from worldcore.omega_execution_function_registry import OmegaExecutionFunctionRe
 from worldcore.omega_evidence_function_registry import OmegaEvidenceFunctionRegistry
 from worldcore.omega_intelligence_function_registry import OmegaIntelligenceFunctionRegistry
 from worldcore.omega_workforce_function_registry import OmegaWorkforceFunctionRegistry
+from worldcore.omega_resource_function_registry import OmegaResourceFunctionRegistry
 
 
 class OmegaMainFunctionRegistry:
-    """Single read-only index joining all seven OMEGA main functions."""
+    """Single read-only index joining all eight OMEGA main functions."""
 
     def __init__(self, registries: list[Any] | None = None) -> None:
         self.registries = registries or [
@@ -24,6 +25,7 @@ class OmegaMainFunctionRegistry:
             OmegaEvidenceFunctionRegistry(),
             OmegaIntelligenceFunctionRegistry(),
             OmegaWorkforceFunctionRegistry(),
+            OmegaResourceFunctionRegistry(),
         ]
         self.validate()
 
@@ -54,13 +56,13 @@ class OmegaMainFunctionRegistry:
 
     def validate(self) -> dict[str, Any]:
         parents = [registry.parent["function_id"] for registry in self.registries]
-        if len(parents) != 7 or len(set(parents)) != 7:
-            raise ValueError("OMEGA must contain exactly seven uniquely identified main functions")
+        if len(parents) != 8 or len(set(parents)) != 7:
+            raise ValueError("OMEGA must contain exactly eight uniquely identified main functions")
         known = set(parents)
         all_items = [item for registry in self.registries for item in registry.list_subfunctions()]
         ids = [item["function_id"] for item in all_items]
-        if len(all_items) != 700 or len(ids) != len(set(ids)):
-            raise ValueError("OMEGA must contain exactly 700 uniquely identified subfunctions")
+        if len(all_items) != 800 or len(ids) != len(set(ids)):
+            raise ValueError("OMEGA must contain exactly 800 uniquely identified subfunctions")
         missing = {
             dependency
             for registry in self.registries
