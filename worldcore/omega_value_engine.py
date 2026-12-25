@@ -82,9 +82,9 @@ class OmegaValueEngine:
         measured = bool(case.evidence_references) and b.completed_tasks > 0 and c.completed_tasks > 0
 
         return {
-            "status": "measured" if measured else "measurement_incomplete",
+            "status": "measurement_recorded" if measured else "measurement_incomplete",
             "claim_policy": (
-                "Claims may be presented as evidence-backed for this pilot only."
+                "Measurements and evidence references are recorded; verify source records and obtain customer validation before making public claims."
                 if measured else
                 "Do not present savings or performance improvements as verified claims until evidence and valid samples are supplied."
             ),
