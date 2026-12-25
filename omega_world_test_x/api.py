@@ -1,7 +1,8 @@
-"""Local API for the OMEGA WORLD TEST X acceptance runner.
+"""Local API for OMEGA WORLD TEST X allowlisted test profiles.
 
-The runner invokes one fixed, repository-owned test suite. It never accepts
-shell commands, test paths, Python expressions, or arbitrary process arguments.
+The runner invokes only repository-owned test suites selected by a fixed
+profile allowlist. It never accepts shell commands, test paths, Python
+expressions, or arbitrary process arguments.
 """
 from __future__ import annotations
 
