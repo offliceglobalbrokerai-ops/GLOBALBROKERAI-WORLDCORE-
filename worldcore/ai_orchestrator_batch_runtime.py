@@ -171,6 +171,16 @@ class AIOrchestratorBatchRuntime:
             raise ValueError(f"{key} must be a list with at most {maximum} items")
         return value
 
+    def _parse_datetime(self, payload: dict[str, Any], key: str) -> datetime:
+        value = self._require_text(payload, key)
+        try:
+            parsed = datetime.fromisoformat(value)
+        except ValueError as exc:
+            raise ValueError(f"{key} must be a valid ISO-8601 datetime") from exc
+        if parsed.tzinfo is None or parsed.utcoffset() is None:
+            raise ValueError(f"{key} must include an explicit timezone offset")
+        return parsed
+
     def _execute_parent_domain(self, parent_id, group_number, item, payload, tenant, actor):
         """Route each catalog entry through its own main-function domain contract."""
         if parent_id == "ai_orchestrator.005":
@@ -187,9 +197,9 @@ class AIOrchestratorBatchRuntime:
         action = item["action_index"]
         if action == 1:
             if group == 4:
-                start = self._require_text(payload, "start_at")
-                end = self._require_text(payload, "end_at")
-                if datetime.fromisoformat(end) <= datetime.fromisoformat(start):
+                start = self._parse_datetime(payload, "start_at")
+                end = self._parse_datetime(payload, "end_at")
+                if end <= start:
                     raise ValueError("end_at must be later than start_at")
             elif group == 5:
                 self._require_list(payload, "dependencies")
@@ -204,7 +214,9 @@ class AIOrchestratorBatchRuntime:
             return {"status": "validated", "domain": item["group"], "valid": True}
         if action == 6:
             scheduled_at = self._require_text(payload, "scheduled_at")
-            datetime.fromisoformat(scheduled_at)
+            parsed_schedule = datetime.fromisoformat(scheduled_at)
+            if parsed_schedule.tzinfo is None or parsed_schedule.utcoffset() is None:
+                raise ValueError("scheduled_at must include an explicit timezone offset")
             record_id = self._require_text(payload, "record_id", 128)
             with self._connect() as db:
                 row = db.execute(
@@ -224,8 +236,7 @@ class AIOrchestratorBatchRuntime:
                 )
             return self._execute_common_record_operation(item, payload, tenant, actor)
         if action == 10:
-            due_at = self._require_text(payload, "due_at")
-            due = datetime.fromisoformat(due_at)
+            due = self._parse_datetime(payload, "due_at")
             return {"status": "deadline_checked", "is_overdue": due < datetime.now(due.tzinfo),
                     "due_at": due.isoformat()}
         if action == 11:
@@ -250,8 +261,8 @@ class AIOrchestratorBatchRuntime:
             return {"status": "dependencies_validated" if not missing else "dependencies_missing",
                     "count": len(dependencies), "missing": missing}
         if action == 13:
-            start = datetime.fromisoformat(self._require_text(payload, "start_at"))
-            end = datetime.fromisoformat(self._require_text(payload, "end_at"))
+            start = self._parse_datetime(payload, "start_at")
+            end = self._parse_datetime(payload, "end_at")
             if end <= start:
                 raise ValueError("end_at must be later than start_at")
             resource_id = self._require_text(payload, "resource_id")
@@ -269,6 +280,11 @@ class AIOrchestratorBatchRuntime:
                 try:
                     existing_start = datetime.fromisoformat(existing["start_at"])
                     existing_end = datetime.fromisoformat(existing["end_at"])
+                    if (
+                        existing_start.tzinfo is None or existing_start.utcoffset() is None
+                        or existing_end.tzinfo is None or existing_end.utcoffset() is None
+                    ):
+                        continue
                 except (KeyError, TypeError, ValueError):
                     continue
                 if start < existing_end and existing_start < end:
@@ -352,7 +368,7 @@ class AIOrchestratorBatchRuntime:
     @staticmethod
     def _memory_terms(content: str, tags: list[str]) -> dict[str, int]:
         text = content + " " + " ".join(tags)
-        terms = re.findall(r"[\\w-]{2,}", text.casefold(), flags=re.UNICODE)
+        terms = re.findall(r"[\w-]{2,}", text.casefold(), flags=re.UNICODE)
         frequencies: dict[str, int] = {}
         for term in terms:
             frequencies[term] = frequencies.get(term, 0) + 1
