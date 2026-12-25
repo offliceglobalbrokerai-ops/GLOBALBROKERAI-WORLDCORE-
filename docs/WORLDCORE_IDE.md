@@ -6,14 +6,14 @@ a full source-code editor or terminal environment.
 
 ## Start locally
 
-Terminal 1, from the repository root:
+From the repository root, install the Python package and development tools:
 
 ```bash
 pip install -e ".[dev]"
 worldcore-serve
 ```
 
-Terminal 2:
+In a second terminal:
 
 ```bash
 cd frontend
@@ -21,15 +21,34 @@ npm install
 npm run dev
 ```
 
-Open the local Vite address printed by the dev server. The development proxy
-forwards `/health`, `/tasks`, `/ai`, `/kernel`, and `/plugins` to
-`http://127.0.0.1:8000`.
+Open the local Vite address printed by the dev server. The development and
+production-preview proxies forward API requests to `http://127.0.0.1:8000`.
+Use the supported `worldcore-serve` launcher so the backend network-binding
+safeguards remain active.
 
-For a separately hosted backend, copy `.env.example` to `.env.local` and set
-`VITE_API_BASE_URL` to its explicit URL. Do not expose the unauthenticated API
-to an untrusted network.
+For a separately hosted backend, set `VITE_API_BASE_URL` to its explicit URL
+at build time. Do not expose the local API to an untrusted network without
+its required authentication and network-binding protections.
 
-## One-command local startup\n\nFrom the repository root, run:\n\n```bash\nbash scripts/start-local-platform.sh\n```\n\nThe script checks Node.js, npm and the local API launcher, starts the API on\nloopback when it is not already running, installs frontend dependencies when\nneeded, runs the TypeScript/Vite production build, and starts the production\npreview at `http://127.0.0.1:4173`. Press Ctrl+C to stop the processes started\nby the script. An API that was already running is left untouched.\n\nThe script does not use GitHub Actions. Node.js and npm must be installed. If\n`worldcore-serve` is not on PATH and is outside the repository `.venv`, set\n`WORLDCORE_SERVE_BIN` to its executable path.\n\n## Included
+## One-command local startup
+
+From the repository root, run:
+
+```bash
+bash scripts/start-local-platform.sh
+```
+
+The script checks Node.js, npm and the local API launcher, starts the API on
+loopback when it is not already running, installs frontend dependencies when
+needed, runs the TypeScript/Vite production build, and starts the production
+preview at `http://127.0.0.1:4173`. Press Ctrl+C to stop the processes started
+by the script. An API that was already running is left untouched.
+
+The script does not use GitHub Actions. Node.js and npm must be installed. If
+`worldcore-serve` is not on PATH and is outside the repository `.venv`, set
+`WORLDCORE_SERVE_BIN` to its executable path.
+
+## Included
 
 - Backend health and connection state.
 - Provider discovery from `GET /ai/providers`.
@@ -37,11 +56,13 @@ to an untrusted network.
 - Persistent task queue status and manual run for queued tasks.
 - Kernel module and plugin manifest overview.
 - Typed API client and responsive dashboard layout.
+- Czech GLOBALBROKERAI public landing page with customer profiles, module
+  search, module details and navigation to the existing dashboard.
 
 ## Not included yet
 
 - Monaco/CodeMirror source editor, terminal emulator or file explorer.
-- User authentication, role management or remote access hardening.
+- Full browser-based account registration and sign-in flow on the landing page.
 - Plugin package install/update controls.
 - Browser-based test suite and accessibility audit.
 - Production static hosting and release packaging.
@@ -51,7 +72,7 @@ model are explicitly displayed and submitted with each task.
 
 ## GLOBALBROKERAI public landing page
 
-The frontend now opens on the Czech GLOBALBROKERAI – WORLD CORE X landing page.
+The frontend opens on the Czech GLOBALBROKERAI – WORLD CORE X landing page.
 It introduces the platform, lets visitors choose a customer profile, search and
 inspect the platform areas, and links into the existing WORLDCORE IDE dashboard.
 The dashboard remains available through the “Pracovní prostor” action and its
