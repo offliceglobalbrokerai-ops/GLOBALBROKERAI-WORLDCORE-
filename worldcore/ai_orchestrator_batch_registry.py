@@ -283,7 +283,11 @@ class AIOrchestratorBatchRegistry:
                 raise ValueError(f"Invalid sequence or duplicate ID in {parent_id}")
             if any(x["parent_function_id"] != parent_id for x in items):
                 raise ValueError(f"Invalid parent link in {parent_id}")
-            if [sum(x["group_number"] == group for x in items) for group in range(1, 26)] != [20] * 25:
+            group_counts = [
+                sum(x["group_number"] == group for x in items)
+                for group in range(1, 26)
+            ]
+            if group_counts != [20] * 25:
                 raise ValueError(f"Each domain in {parent_id} must contain 20 subfunctions")
         return {"main_function_count": 4, "subfunction_count": 2000,
                 "per_function": counts, "valid": True}
