@@ -72,3 +72,33 @@ Known examples requiring purpose-level scrutiny include:
 - Batch 901–1000: OMEGA Predictive Coordination & Adaptive Optimization Center
 
 The current architecture contains 10 main functions and 1,000 registered subfunctions. Functions 011 and 012 are not included in this committed scope and must not be counted until separately approved and implemented.
+
+
+## Work log — Batch 001–100
+
+### Purpose review: 001–010
+
+| ID | Capability | Current implementation after this change | Purpose test |
+|---|---|---|---|
+| 001 | Receive system command | Validates and accepts a command envelope; returns normalized command, received length and source | Added |
+| 002 | Recognize/normalize request | Normalizes whitespace and validates non-empty bounded command text | Added |
+| 003 | Analyze command | Uses Central Brain planning analysis and returns domain, risk, decision and plan | Added |
+| 004 | Classify request | Now returns a distinct request type, domain, risk, decision and approval requirement; no longer aliases full analysis | Added |
+| 005 | Resolve command target | Resolves domain and recommended agent through Central Brain routing | Added |
+| 006 | Validate request | Validates the request and explicitly reports that execution is not authorized | Added |
+| 007 | Prioritize requests | Calls OMEGA decision prioritization for an explicit task list | Added |
+| 008 | Split tasks | Produces a plan-derived task list without dispatching work | Added |
+| 009 | Plan tasks | Creates the reviewable Central Brain objective plan | Added |
+| 010 | Central scheduler | Now creates an ordered, explicit planned-step schedule; does not start execution | Added |
+
+Changes committed:
+- Runtime behavior: `35fabe2ad27b28136792e148fa59f3b97fbbcdd4`
+- Purpose-specific tests: `645fd252f3f841e7794326a67cbfce123383f0ae`
+
+**Verification status:** Tests have been added to the repository but have NOT been executed in a local Python environment in this session. These ten capabilities are therefore marked `implemented_pending_local_test`, not verified/passed. GitHub Actions are intentionally not used. Continue by running `pytest -q tests/test_omega_subfunctions_001_010.py` locally, then correct any failures before marking these steps verified.
+
+### Remaining batch work
+
+- 011–100: not yet purpose-audited or accepted.
+- Batch 001–100: incomplete.
+- Batch 101–1000: not started.
