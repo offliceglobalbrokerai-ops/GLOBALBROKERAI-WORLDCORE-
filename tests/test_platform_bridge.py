@@ -55,7 +55,7 @@ def make_request(**overrides) -> ScopedModuleRequest:
         "workspace_id": "workspace-A",
         "caller_module_id": "worldcore.frontend",
         "caller_module_version": "1.0.0",
-        "target_module_id": "worldcore.ai.orchestrator",
+        "target_module_id": "worldcore.ai-runtime",
         "contract_version": "1.0.0",
         "operation": "run",
         "capability": "ai.orchestrator.dispatch",
