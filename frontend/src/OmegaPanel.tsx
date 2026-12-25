@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { api, type OmegaBrainPlan, type OmegaContextConflict, type OmegaDecisionEvaluation, type OmegaTaskPrioritization, type OmegaStatus } from "./api";
 import OmegaAuditPanel from "./OmegaAuditPanel";
 import OmegaCoordinationPanel from "./OmegaCoordinationPanel";
+import OmegaFunctionCenter from "./OmegaFunctionCenter";
 
 export default function OmegaPanel() {
   const [status, setStatus] = useState<OmegaStatus | null>(null);
@@ -152,6 +153,7 @@ export default function OmegaPanel() {
       </div>
       {error && <p className="alert" role="alert">{error}</p>}
       {notice && <p className="notice" role="status">{notice}</p>}
+      <OmegaFunctionCenter />
       {loading ? <p className="muted">Loading OMEGA inventory...</p> : status ? <>
         <div className="omega-section-launcher">
           <div className="subheading">OMEGA · PŘEHLED HLAVNÍCH ČÁSTÍ</div>
