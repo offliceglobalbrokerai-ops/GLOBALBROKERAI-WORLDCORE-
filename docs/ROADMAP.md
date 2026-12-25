@@ -267,3 +267,15 @@ A milestone is complete only after implementation, tests, and documentation are 
 - [ ] Run the test suite and independent security review before production claims.
 
 This milestone implements an authorization gate, not an OS sandbox. The existing external launcher remains operator-supplied and must be independently reviewed. Tests are committed but have not been run in this no-Actions workflow.
+
+## AI Orchestrator subfunction governance
+- [x] Add durable SQLite subfunction registry with dependency metadata and lifecycle states
+- [x] Require implementation evidence before marking a subfunction implemented
+- [x] Require test evidence and verified dependencies before marking a subfunction verified
+- [x] Record lifecycle changes in a subfunction audit ledger
+- [x] Expose read-only registry summary, list, detail and audit API
+- [ ] Seed and validate the complete 1,000-entry AI Orchestrator 001 catalogue
+- [ ] Connect registry lifecycle events to OMEGA Evidence & Subfunction Control Center's authoritative journal
+- [ ] Add role-gated administrative review and status transitions
+- [ ] Connect registry catalogue and status UI to WORLDCORE IDE
+- [ ] Run backend tests and frontend build locally without GitHub Actions
