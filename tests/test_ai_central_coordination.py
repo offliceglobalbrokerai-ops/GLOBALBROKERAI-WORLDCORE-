@@ -63,7 +63,7 @@ def test_model_subfunction_lists_provider_and_generates(runtime):
     result = runtime.execute(
         "001.051",
         action="generate",
-        payload={"prompt": "hello", "provider": "local-test", "model": "tiny"},
+        payload={"prompt": "hello", "provider": "local-test", "model": "tiny", "tenant_id": "user-1"},
     )
     assert result["text"] == "tiny:hello"
 
@@ -85,7 +85,7 @@ def test_task_subfunction_creates_and_lists_persisted_task(runtime):
         action="create",
         payload={"prompt": "hello", "provider": "local-test", "model": "tiny"},
     )
-    listed = runtime.execute("001.301", action="list")
+    listed = runtime.execute("001.301", action="list", payload={"tenant_id": "user-1"})
     assert created["status"] == "queued"
     assert listed["tasks"][0]["task_id"] == created["task_id"]
 
@@ -109,3 +109,15 @@ def test_generation_rejects_invalid_timeout(runtime):
                 "timeout": True,
             },
         )
+
+
+
+def test_task_operations_require_tenant_scope(runtime):
+    with pytest.raises(ValueError, match="tenant_id is required"):
+        runtime.execute(
+            "001.301",
+            action="create",
+            payload={"prompt": "hello", "provider": "local-test", "model": "tiny"},
+        )
+    with pytest.raises(ValueError, match="tenant_id is required"):
+        runtime.execute("001.301", action="list")
