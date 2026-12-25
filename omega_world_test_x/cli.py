@@ -53,8 +53,6 @@ def run_acceptance(repo_root: Path, report_path: Path, profile_id: str = "functi
         [*(str(suite) for suite in suites), "-q", "-ra"],
         plugins=[collector],
     ))
-    finished = datetime.now(timezone.utc)
-
     counts = {
         outcome: sum(1 for item in collector.tests if item["outcome"] == outcome)
         for outcome in ("passed", "failed", "skipped", "xfailed", "xpassed")
@@ -65,6 +63,7 @@ def run_acceptance(repo_root: Path, report_path: Path, profile_id: str = "functi
         from worldcore.omega_function_registry import OmegaFunctionRegistry
 
         performance_metrics = run_registry_stress(OmegaFunctionRegistry())
+    finished = datetime.now(timezone.utc)
 
     report = {
         "software": "OMEGA WORLD TEST X",
