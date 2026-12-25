@@ -198,8 +198,12 @@ class OmegaEvidenceFunctionRuntime:
         """Reconcile registry metadata while preserving operator-managed lifecycle states."""
         seen: set[str] = set()
         created = refreshed = 0
+        registry_counts: dict[str, int] = {}
         for registry in registries:
-            for item in registry.list_subfunctions():
+            parent_id = str(registry.parent["function_id"])
+            items = registry.list_subfunctions()
+            registry_counts[parent_id] = len(items)
+            for item in items:
                 function_id = item["function_id"]
                 if function_id in seen:
                     raise ValueError(f"Duplicate OMEGA subfunction identifier: {function_id}")
@@ -210,17 +214,30 @@ class OmegaEvidenceFunctionRuntime:
                 else:
                     refreshed += 1
         records = self.store.list(limit=1000)
+        stale_count = len(set(row["function_id"] for row in records) - seen)
+        coverage_valid = (
+            len(registries) == 8
+            and len(registry_counts) == 8
+            and all(count == 100 for count in registry_counts.values())
+            and len(seen) == 800
+            and len(records) == 800
+            and stale_count == 0
+        )
         return {
             "registered_count": len(seen),
             "created_count": created,
             "refreshed_count": refreshed,
             "registry_count": len(seen),
+            "main_function_count": len(registries),
+            "subfunctions_per_main": registry_counts,
+            "expected_subfunction_count": 800,
             "evidence_count": len(records),
-            "stale_count": len(set(row["function_id"] for row in records) - seen),
+            "stale_count": stale_count,
+            "coverage_valid": coverage_valid,
         }
 
     def list_evidence(self, parent_function_id: str | None = None,
-                      status: str | None = None, limit: int = 500):
+                      status: str | None = None, limit: int = 1000):
         return self.store.list(parent_function_id, status, limit)
 
     def get_evidence(self, function_id: str):
@@ -242,6 +259,9 @@ class OmegaEvidenceFunctionRuntime:
             "parent_function_id": self.registry.parent["function_id"],
             "managed_scope": "all_omega_subfunctions",
             "registry_subfunctions": 100,
+            "managed_main_functions": 8,
+            "managed_subfunctions": 800,
+            "subfunctions_per_main": 100,
             "supported_operations": ["register", "list", "get", "status_transition", "history", "record_activity", "list_activity"],
             "persistent_store": "sqlite",
             "external_dispatch": False,
