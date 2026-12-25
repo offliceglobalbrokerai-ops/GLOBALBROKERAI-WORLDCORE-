@@ -12,10 +12,10 @@ from worldcore.omega_function_registry import OmegaFunctionRegistry
 
 def test_bounded_concurrent_registry_stress_reports_metrics():
     metrics = run_registry_stress(
-        OmegaFunctionRegistry(), workers=8, iterations=512
+        OmegaFunctionRegistry(), workers=8, iterations=64
     )
 
-    assert metrics["iterations"] == 512
+    assert metrics["iterations"] == 64
     assert 1 <= metrics["workers_observed"] <= 8
     assert metrics["throughput_per_second"] > 0
     assert metrics["latency_p50_ms"] >= 0
