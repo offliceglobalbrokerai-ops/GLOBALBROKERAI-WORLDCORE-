@@ -433,3 +433,74 @@ def test_model_collaboration_rejects_duplicate_or_implicit_routes(runtime):
                 "routes": [{"provider": "local-test", "model": "same"}, {"model": "other"}],
             },
         )
+
+
+def test_priority_and_dependencies_gate_task_execution(runtime):
+    first = runtime.execute(
+        "001.301",
+        action="create",
+        payload={
+            "prompt": "prerequisite",
+            "provider": "local-test",
+            "model": "tiny",
+            "tenant_id": "tenant-A",
+        },
+    )
+    dependent = runtime.execute(
+        "001.301",
+        action="create",
+        payload={
+            "prompt": "dependent",
+            "provider": "local-test",
+            "model": "tiny",
+            "tenant_id": "tenant-A",
+            "priority": 8,
+            "depends_on": [first["task_id"]],
+        },
+    )
+    pending = runtime.execute(
+        "001.351",
+        action="inspect",
+        payload={"task_id": dependent["task_id"], "tenant_id": "tenant-A"},
+    )
+    assert pending["ready"] is False
+    assert pending["dependencies"][0]["task_id"] == first["task_id"]
+
+    claimed = runtime.task_store.claim_task(first["task_id"], tenant_id="tenant-A")
+    assert claimed is not None
+    completed = runtime.task_store.set_task_state(
+        first["task_id"], "succeeded", result="done", claim_token=claimed["claim_token"]
+    )
+    assert completed["status"] == "succeeded"
+    ready = runtime.execute(
+        "001.351",
+        action="inspect",
+        payload={"task_id": dependent["task_id"], "tenant_id": "tenant-A"},
+    )
+    assert ready["ready"] is True
+
+
+def test_task_priority_changes_queue_order(runtime):
+    low = runtime.task_store.create_task(
+        prompt="low", provider="local-test", model="tiny", tenant_id="tenant-A", priority=1
+    )
+    high = runtime.task_store.create_task(
+        prompt="high", provider="local-test", model="tiny", tenant_id="tenant-A", priority=9
+    )
+    claimed = runtime.task_store.claim_task(tenant_id="tenant-A")
+    assert claimed["task_id"] == high["task_id"]
+    assert low["task_id"] != claimed["task_id"]
+
+
+def test_task_dependency_cycle_is_rejected(runtime):
+    first = runtime.task_store.create_task(
+        prompt="first", provider="local-test", model="tiny", tenant_id="tenant-A"
+    )
+    second = runtime.task_store.create_task(
+        prompt="second", provider="local-test", model="tiny", tenant_id="tenant-A",
+        depends_on=[first["task_id"]],
+    )
+    with pytest.raises(ValueError, match="cycle"):
+        runtime.task_store.add_task_dependency(
+            first["task_id"], second["task_id"], tenant_id="tenant-A"
+        )
