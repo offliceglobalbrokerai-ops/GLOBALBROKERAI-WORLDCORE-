@@ -30,11 +30,11 @@ def test_evidence_center_manages_all_500_subfunctions(tmp_path):
         )
         links = omega.validate_subfunction_evidence_links()
         assert links["valid"] is True
-        assert links["expected_count"] == 500
-        assert links["evidence_count"] == 500
+        assert links["expected_count"] == 800
+        assert links["evidence_count"] == 800
         evidence = omega.synchronize_subfunction_evidence()
-        assert evidence["registered_count"] == 500
-        assert evidence["evidence_count"] == 500
+        assert evidence["registered_count"] == 800
+        assert evidence["evidence_count"] == 800
         assert omega.list_evidence_function_capabilities()["managed_scope"] == "all_omega_subfunctions"
     finally:
         kernel.close()
@@ -67,9 +67,9 @@ def test_evidence_sync_refreshes_metadata_without_resetting_lifecycle(tmp_path):
         omega.transition_subfunction_evidence(function_id, "active", "operator", "approved")
         result = omega.synchronize_subfunction_evidence()
         evidence = omega.get_subfunction_evidence(function_id)
-        assert result["registered_count"] == 500
+        assert result["registered_count"] == 800
         assert result["created_count"] == 0
-        assert result["refreshed_count"] == 500
+        assert result["refreshed_count"] == 800
         assert evidence["status"] == "active"
         assert evidence["metadata"]["function_id"] == function_id
         assert evidence["metadata"]["name"]
