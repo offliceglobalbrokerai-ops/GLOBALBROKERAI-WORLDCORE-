@@ -256,7 +256,7 @@ def execute_group(group: int, sequence: int, name: str, payload: dict[str, Any],
                        "identity_verified": verified, "execution_authorized": False,
                        "human_approval_required": not verified})
     elif group == 15:
-        approved = state.get("approval_state") == "approved
+        approved = state.get("approval_state") == "approved"
         if not approved:
             result.update({"plan_created": False, "status": "blocked_pending_approval",
                            "reason": "verified approval is required before execution planning"})
