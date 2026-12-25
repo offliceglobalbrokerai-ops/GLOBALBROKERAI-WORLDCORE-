@@ -121,3 +121,35 @@ def test_task_operations_require_tenant_scope(runtime):
         )
     with pytest.raises(ValueError, match="tenant_id is required"):
         runtime.execute("001.301", action="list")
+
+
+
+def test_task_lists_are_isolated_between_tenants(runtime):
+    first = runtime.execute(
+        "001.301",
+        action="create",
+        payload={
+            "prompt": "private task A",
+            "provider": "local-test",
+            "model": "tiny",
+            "tenant_id": "tenant-A",
+        },
+    )
+    second = runtime.execute(
+        "001.301",
+        action="create",
+        payload={
+            "prompt": "private task B",
+            "provider": "local-test",
+            "model": "tiny",
+            "tenant_id": "tenant-B",
+        },
+    )
+    first_tasks = runtime.execute(
+        "001.301", action="list", payload={"tenant_id": "tenant-A"}
+    )["tasks"]
+    second_tasks = runtime.execute(
+        "001.301", action="list", payload={"tenant_id": "tenant-B"}
+    )["tasks"]
+    assert [task["task_id"] for task in first_tasks] == [first["task_id"]]
+    assert [task["task_id"] for task in second_tasks] == [second["task_id"]]
