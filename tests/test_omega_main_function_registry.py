@@ -5,9 +5,13 @@ from worldcore.omega_intelligence_function_registry import (
     OmegaIntelligenceFunctionRegistry,
 )
 from worldcore.omega_main_function_registry import OmegaMainFunctionRegistry
+from worldcore.omega_integration_function_registry import (
+    OMEGA_INTEGRATION_CENTER_ID,
+    OmegaIntegrationFunctionRegistry,
+)
 
 
-def test_omega_has_eight_main_functions_and_exactly_900_linked_subfunctions():
+def test_omega_has_nine_main_functions_and_exactly_900_linked_subfunctions():
     catalog = OmegaMainFunctionRegistry()
     report = catalog.validate()
 
@@ -32,7 +36,7 @@ def test_intelligence_center_has_100_stable_subfunction_ids():
 
 
 def test_omega_evidence_registry_synchronizes_all_900_subfunctions(tmp_path):
-    omega = OmegaControlPlane(Kernel(tmp_path / "omega-eight.sqlite3"))
+    omega = OmegaControlPlane(Kernel(tmp_path / "omega-nine.sqlite3"))
     evidence = omega.evidence_function_runtime.list_evidence(limit=1000)
 
     assert len(evidence) == 900
@@ -85,3 +89,16 @@ def test_workforce_request_is_read_only_and_records_evidence(tmp_path):
     activity = omega.evidence_function_runtime.list_activity(item["function_id"])
     assert activity[0]["operation"] == "workforce_subfunction.request"
     assert activity[0]["outcome"] == "completed"
+
+
+
+def test_integration_center_has_100_unique_registered_subfunctions():
+    registry = OmegaIntegrationFunctionRegistry()
+    items = registry.list_subfunctions()
+
+    assert registry.validate()["valid"] is True
+    assert len(items) == 100
+    assert items[0]["function_id"] == f"{OMEGA_INTEGRATION_CENTER_ID}.001"
+    assert items[-1]["function_id"] == f"{OMEGA_INTEGRATION_CENTER_ID}.100"
+    assert all(item["parent_function_id"] == OMEGA_INTEGRATION_CENTER_ID for item in items)
+    assert len({item["name"] for item in items}) == 100
