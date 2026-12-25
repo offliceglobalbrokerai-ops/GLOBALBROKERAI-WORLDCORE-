@@ -660,49 +660,71 @@ class OmegaControlPlane:
         self._require_authority()
         return self.coordination.create_workflow(objective, max_attempts, tenant_id=tenant_id)
 
+    def _require_workflow_tenant(self, workflow_id: str, tenant_id: str | None) -> None:
+        if tenant_id is None:
+            return
+        workflow = self.coordination.get_workflow(workflow_id, tenant_id=tenant_id)
+        if workflow is None:
+            raise KeyError("Workflow not found")
+
     def get_agent_workflow(self, workflow_id: str, tenant_id: str | None = None):
         self._require_authority()
-        return self.coordination.get_workflow(workflow_id, tenant_id=tenant_id)
+        workflow = self.coordination.get_workflow(workflow_id, tenant_id=tenant_id)
+        if workflow is None:
+            raise KeyError("Workflow not found")
+        return workflow
 
     def list_agent_workflows(self, limit: int = 100, tenant_id: str | None = None):
         self._require_authority()
         return self.coordination.list_workflows(limit, tenant_id=tenant_id)
 
-    def approve_agent_workflow(self, workflow_id: str, approved_by: str):
+    def approve_agent_workflow(self, workflow_id: str, approved_by: str, tenant_id: str | None = None):
         self._require_authority()
+        self._require_workflow_tenant(workflow_id, tenant_id)
         return self.coordination.approve_workflow(workflow_id, approved_by)
 
-    async def dispatch_agent_workflow(self, workflow_id: str):
+    async def dispatch_agent_workflow(self, workflow_id: str, tenant_id: str | None = None):
         self._require_authority()
+        self._require_workflow_tenant(workflow_id, tenant_id)
         return await self.coordination.dispatch_ready(workflow_id)
 
-    def reconcile_agent_workflow(self, workflow_id: str):
+    def reconcile_agent_workflow(self, workflow_id: str, tenant_id: str | None = None):
         self._require_authority()
+        self._require_workflow_tenant(workflow_id, tenant_id)
         return self.coordination.reconcile(workflow_id)
 
-    def retry_agent_workflow_step(self, workflow_id: str, step_id: str):
+    def retry_agent_workflow_step(self, workflow_id: str, step_id: str, tenant_id: str | None = None):
         self._require_authority()
+        self._require_workflow_tenant(workflow_id, tenant_id)
         return self.coordination.retry_step(workflow_id, step_id)
 
     def review_agent_workflow_step(
         self, workflow_id: str, step_id: str, outcome: str,
         findings: str = "", reviewer: str = "operator",
+        tenant_id: str | None = None,
     ):
         self._require_authority()
+        self._require_workflow_tenant(workflow_id, tenant_id)
         return self.coordination.review_step(
             workflow_id, step_id, outcome, findings, reviewer
         )
 
-    def pause_agent_workflow(self, workflow_id: str, description: str, severity: str = "high"):
+    def pause_agent_workflow(
+        self, workflow_id: str, description: str, severity: str = "high",
+        tenant_id: str | None = None,
+    ):
         self._require_authority()
+        self._require_workflow_tenant(workflow_id, tenant_id)
         return self.coordination.pause_for_conflict(workflow_id, description, severity)
 
-    def resume_agent_workflow(self, workflow_id: str):
+    def resume_agent_workflow(self, workflow_id: str, tenant_id: str | None = None):
         self._require_authority()
+        self._require_workflow_tenant(workflow_id, tenant_id)
         return self.coordination.resume_workflow(workflow_id)
 
-    def cancel_agent_workflow(self, workflow_id: str):
+    def cancel_agent_workflow(self, workflow_id: str, tenant_id: str | None = None):
         self._require_authority()
+        self._require_workflow_tenant(workflow_id, tenant_id)
         return self.coordination.cancel_workflow(workflow_id)
 
     def status(self) -> dict[str, Any]:
