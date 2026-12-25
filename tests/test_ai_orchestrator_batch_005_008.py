@@ -280,3 +280,43 @@ def test_runtime_rejects_caller_supplied_actor_identity():
             )
     finally:
         runtime.close()
+
+
+def test_scheduler_conflicts_and_plugin_route_recommendations():
+    runtime = AIOrchestratorBatchRuntime(":memory:")
+    try:
+        reservation = runtime.execute(
+            "ai_orchestrator.005.242",
+            {"data": {"resource_id": "room-a",
+                      "start_at": "2026-12-26T10:00:00+01:00",
+                      "end_at": "2026-12-26T11:00:00+01:00"}},
+            "tenant-a",
+        )
+        assert reservation["result"]["record_id"]
+        simulation = runtime.execute(
+            "ai_orchestrator.005.253",
+            {"resource_id": "room-a",
+             "start_at": "2026-12-26T10:30:00+01:00",
+             "end_at": "2026-12-26T11:30:00+01:00"},
+            "tenant-a",
+        )
+        assert simulation["result"]["conflict_detected"] is True
+
+        route = runtime.execute(
+            "ai_orchestrator.006.013",
+            {"required_capabilities": ["chat"],
+             "candidates": [
+                 {"provider_id": "provider-low", "health": "healthy",
+                  "capabilities": ["chat"], "priority": 1},
+                 {"provider_id": "provider-high", "health": "healthy",
+                  "capabilities": ["chat", "files"], "priority": 9},
+                 {"provider_id": "provider-down", "health": "offline",
+                  "capabilities": ["chat"], "priority": 100},
+             ]},
+            "tenant-a",
+        )
+        assert route["result"]["recommended_provider"] == "provider-high"
+        assert route["result"]["selected_provider"] is None
+        assert route["external_dispatch"] is False
+    finally:
+        runtime.close()
