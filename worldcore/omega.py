@@ -34,6 +34,7 @@ from worldcore.omega_workforce_function_registry import OmegaWorkforceFunctionRe
 from worldcore.omega_workforce_function import OmegaWorkforceFunctionRuntime
 from worldcore.omega_resource_function_registry import OmegaResourceFunctionRegistry
 from worldcore.omega_resource_function import OmegaResourceFunctionRuntime
+from worldcore.omega_integration_function_registry import OmegaIntegrationFunctionRegistry
 from worldcore.omega_service_bindings import build_native_service_bindings
 
 
@@ -68,6 +69,7 @@ class OmegaControlPlane:
         self.intelligence_function_registry = OmegaIntelligenceFunctionRegistry()
         self.workforce_function_registry = OmegaWorkforceFunctionRegistry()
         self.resource_function_registry = OmegaResourceFunctionRegistry()
+        self.integration_function_registry = OmegaIntegrationFunctionRegistry()
         self.main_function_registry = OmegaMainFunctionRegistry([
             self.function_registry,
             self.decision_function_registry,
@@ -77,6 +79,7 @@ class OmegaControlPlane:
             self.intelligence_function_registry,
             self.workforce_function_registry,
             self.resource_function_registry,
+            self.integration_function_registry,
         ])
         self.context = OmegaContextStore(kernel.store.database_path)
         self._services: dict[str, object] = {}
@@ -120,6 +123,7 @@ class OmegaControlPlane:
             self.intelligence_function_registry,
             self.workforce_function_registry,
             self.resource_function_registry,
+            self.integration_function_registry,
         ])
 
     def record_decision(self, subject: str, decision: str, rationale: str = "", evidence=None, actor: str = "omega"):
@@ -301,7 +305,7 @@ class OmegaControlPlane:
         return result
 
     def list_functions(self) -> dict[str, Any]:
-        """List all eight OMEGA main functions and their 800 linked subfunctions."""
+        """List all nine OMEGA main functions and their 900 linked subfunctions."""
         self._require_authority()
         groups = []
         for registry in self.main_function_registry.registries:
@@ -543,7 +547,7 @@ class OmegaControlPlane:
             if expected[function_id] != actual[function_id]
         )
         return {
-            "valid": not missing and not unexpected and not mismatched and len(expected) == 800,
+            "valid": not missing and not unexpected and not mismatched and len(expected) == 900,
             "expected_count": len(expected),
             "evidence_count": len(actual),
             "linked_count": len(set(expected) & set(actual)) - len(mismatched),
@@ -563,7 +567,7 @@ class OmegaControlPlane:
         return self.evidence_function_runtime.get_evidence(function_id)
 
     def synchronize_subfunction_evidence(self):
-        """Register evidence records for all subfunctions across all eight OMEGA functions."""
+        """Register evidence records for all subfunctions across all nine OMEGA functions."""
         self._require_authority()
         registries = [
             self.function_registry, self.decision_function_registry,
