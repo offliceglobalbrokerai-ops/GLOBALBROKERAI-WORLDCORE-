@@ -24,6 +24,13 @@ class TaskStore:
         connection.row_factory = sqlite3.Row
         return connection
 
+    @staticmethod
+    def _public_task(row: sqlite3.Row | dict[str, Any]) -> dict[str, Any]:
+        """Remove the private worker fencing token from API-facing task data."""
+        task = dict(row)
+        task.pop("lease_token", None)
+        return task
+
     def _initialize(self) -> None:
         with self._lock, self._connect() as connection:
             connection.execute("""
@@ -71,7 +78,7 @@ class TaskStore:
                 (task_id, prompt, provider, model, tenant_id, owner_user_id, max_attempts),
             )
             row = connection.execute("SELECT * FROM tasks WHERE task_id = ?", (task_id,)).fetchone()
-        return dict(row)
+        return self._public_task(row)
 
     def claim_task(
         self, task_id: str | None = None, *, lease_seconds: int = 300
@@ -146,7 +153,7 @@ class TaskStore:
             row = connection.execute(
                 "SELECT * FROM tasks WHERE task_id = ?", (task_id,)
             ).fetchone()
-        return dict(row) if row else None
+        return self._public_task(row) if row else None
 
     def set_task_state(
         self, task_id: str, status: str, *, result: str | None = None,
@@ -177,7 +184,7 @@ class TaskStore:
             if cursor.rowcount != 1:
                 return None
             row = connection.execute("SELECT * FROM tasks WHERE task_id = ?", (task_id,)).fetchone()
-        return dict(row)
+        return self._public_task(row)
 
     def list_tasks(
         self, limit: int = 50, *, tenant_id: str | None = None,
@@ -198,7 +205,7 @@ class TaskStore:
                 f"SELECT * FROM tasks{where} ORDER BY created_at DESC, task_id DESC LIMIT ?",
                 parameters,
             ).fetchall()
-        return [dict(row) for row in rows]
+        return [self._public_task(row) for row in rows]
 
     def get_task(
         self, task_id: str, *, tenant_id: str | None = None,
@@ -216,4 +223,4 @@ class TaskStore:
             row = connection.execute(
                 f"SELECT * FROM tasks WHERE {' AND '.join(clauses)}", parameters
             ).fetchone()
-        return dict(row) if row else None
+        return self._public_task(row) if row else None
