@@ -238,6 +238,34 @@ class CapabilityExecutionRuntime:
             raise RuntimeError("Capability handler is not registered")
         return handler(dict(payload or {}))
 
+    def list_decision_center_capabilities(self, group_number: int | None = None):
+        """Expose the separate 002 Decision Center catalog through AI Orchestrator."""
+        if self.omega_control_plane is None:
+            raise RuntimeError("OMEGA Decision Center is not bound to AI Orchestrator")
+        return self.omega_control_plane.list_orchestrator_decision_capabilities(group_number)
+
+    def execute_decision_center_capability(
+        self, subfunction_id: str, *, tenant_id: str, case_id: str,
+        payload: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        """Route one 002 capability through the bound OMEGA control plane."""
+        if self.omega_control_plane is None:
+            raise RuntimeError("OMEGA Decision Center is not bound to AI Orchestrator")
+        return self.omega_control_plane.execute_orchestrator_decision_capability(
+            subfunction_id, payload if payload is not None else {}, tenant_id, case_id
+        )
+
+    def execute_decision_center_chain(
+        self, subfunction_ids: list[str], *, tenant_id: str, case_id: str,
+        payload: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        """Execute a connected 002 capability chain through OMEGA."""
+        if self.omega_control_plane is None:
+            raise RuntimeError("OMEGA Decision Center is not bound to AI Orchestrator")
+        return self.omega_control_plane.execute_orchestrator_decision_chain(
+            subfunction_ids, payload if payload is not None else {}, tenant_id, case_id
+        )
+
     def is_provider_isolated(self, tenant_id: str, provider: str) -> bool:
         isolation_key = CATALOG[58].capability_key
         state = self.store.get(tenant_id, isolation_key)
@@ -1363,24 +1391,39 @@ class CapabilityExecutionRuntime:
             )
 
         # Task distribution and priority controls.
-        if (
-            verb == "Readiness Check"
-            and definition.handler_domain == "processes"
-            and payload.get("task_id")
-        ):
-            task_id = str(payload["task_id"])
-            task = self.task_store.get_task(task_id, tenant_id=tenant_id)
-            if task is None:
-                raise KeyError("Task not found in tenant")
-            dependencies = self.task_store.list_task_dependencies(
-                task_id, tenant_id=tenant_id
-            ) or []
-            ready = task["status"] == "queued" and all(
-                item["status"] == "succeeded" for item in dependencies
-            )
+        if verb == "Readiness Check" and definition.handler_domain == "processes":
+            task_id = payload.get("task_id")
+
+            # A task-specific check validates tenant ownership and dependencies.
+            if task_id is not None:
+                if not isinstance(task_id, str) or not task_id.strip():
+                    raise ValueError("task_id must be a non-empty string")
+                task = self.task_store.get_task(task_id, tenant_id=tenant_id)
+                if task is None:
+                    raise KeyError("Task not found in tenant")
+                dependencies = self.task_store.list_task_dependencies(
+                    task_id, tenant_id=tenant_id
+                ) or []
+                ready = task["status"] == "queued" and all(
+                    item["status"] == "succeeded" for item in dependencies
+                )
+                return self._result(
+                    definition, tenant_id, "ready" if ready else "blocked",
+                    task_id=task_id, ready=ready, dependencies=dependencies,
+                )
+
+            # A process-level check must also be executable without a task_id.
+            snapshot = self._snapshot(definition, tenant_id)
+            worker_available = bool(snapshot.get("worker_available", False))
+            task_counts = snapshot.get("task_status_counts", {})
             return self._result(
-                definition, tenant_id, "ready" if ready else "blocked",
-                task_id=task_id, ready=ready, dependencies=dependencies,
+                definition, tenant_id, "ready" if worker_available else "blocked",
+                ready=worker_available,
+                worker_available=worker_available,
+                task_count=snapshot.get("task_count", 0),
+                queued_task_count=task_counts.get("queued", 0),
+                task_status_counts=task_counts,
+                service_snapshot=snapshot,
             )
 
         if verb == "Result Collection":
