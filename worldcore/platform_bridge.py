@@ -67,7 +67,7 @@ class SQLiteIdempotencyClaimStore:
 class GovernedOrchestratorBridge:
     """Validate scope and OMEGA capability policy before dispatching AI work."""
 
-    target_module_id = "worldcore.ai.orchestrator"
+    target_module_id = "worldcore.ai-runtime"
     contract_versions = ("1.0.0",)
 
     def __init__(
