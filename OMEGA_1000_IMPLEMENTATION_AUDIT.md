@@ -1,6 +1,6 @@
 # OMEGA 1000 – implementation and registry audit
 
-Branch: `feature/omega-six-function-integration`
+Branch: `feature/omega-central-brain`
 
 ## Target hierarchy
 
@@ -41,7 +41,7 @@ The existing function-level runtime audit remains applicable to functions 001–
 | 006 OMEGA Intelligence & Evolution Center | Partially implemented: local analysis and reviewable proposals; external research, training, and production mutations disabled. |
 | 007 OMEGA Autonomous Agent & Workforce Center | Partially implemented: inventory and diagnostics; agent creation and task dispatch disabled. |
 | 008 OMEGA Resource & Infrastructure Center | Partially implemented: local resource inventory and diagnostics; remote allocation and cloud operations disabled. |
-| 009 OMEGA Integration & Communication Center | Declarative integration contracts; no live runtime transport is wired. |
+| 009 OMEGA Integration & Communication Center | Native local contract-validation runtime is wired through the unified control plane; external connector transport remains disabled. |
 | 010 OMEGA Predictive Coordination & Adaptive Optimization Center | 100-entry registry integrated into the hierarchy and evidence index; predictive model execution and autonomous optimization are not yet implemented. |
 
 ## Important interpretation
@@ -59,7 +59,7 @@ The source changes for the 10-function / 1,000-subfunction registry and evidence
 Run locally after pulling the branch:
 
 ```bash
-git pull --ff-only origin feature/omega-six-function-integration
+git pull --ff-only origin feature/omega-central-brain
 python -m pytest -q tests/test_omega_main_function_registry.py tests/test_omega_evidence_function.py tests/test_omega_resource_function.py
 ```
 
