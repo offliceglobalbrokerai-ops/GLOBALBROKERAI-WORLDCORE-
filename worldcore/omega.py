@@ -32,6 +32,8 @@ from worldcore.omega_intelligence_function_registry import OmegaIntelligenceFunc
 from worldcore.omega_main_function_registry import OmegaMainFunctionRegistry
 from worldcore.omega_workforce_function_registry import OmegaWorkforceFunctionRegistry
 from worldcore.omega_workforce_function import OmegaWorkforceFunctionRuntime
+from worldcore.omega_resource_function_registry import OmegaResourceFunctionRegistry
+from worldcore.omega_resource_function import OmegaResourceFunctionRuntime
 from worldcore.omega_service_bindings import build_native_service_bindings
 
 
@@ -65,6 +67,7 @@ class OmegaControlPlane:
         self.evidence_function_registry = OmegaEvidenceFunctionRegistry()
         self.intelligence_function_registry = OmegaIntelligenceFunctionRegistry()
         self.workforce_function_registry = OmegaWorkforceFunctionRegistry()
+        self.resource_function_registry = OmegaResourceFunctionRegistry()
         self.main_function_registry = OmegaMainFunctionRegistry([
             self.function_registry,
             self.decision_function_registry,
@@ -73,6 +76,7 @@ class OmegaControlPlane:
             self.evidence_function_registry,
             self.intelligence_function_registry,
             self.workforce_function_registry,
+            self.resource_function_registry,
         ])
         self.context = OmegaContextStore(kernel.store.database_path)
         self._services: dict[str, object] = {}
@@ -106,6 +110,7 @@ class OmegaControlPlane:
         self.evidence_function_runtime = OmegaEvidenceFunctionRuntime(self)
         self.intelligence_function_runtime = OmegaIntelligenceFunctionRuntime(self)
         self.workforce_function_runtime = OmegaWorkforceFunctionRuntime(self)
+        self.resource_function_runtime = OmegaResourceFunctionRuntime(self)
         self.evidence_function_runtime.synchronize([
             self.function_registry,
             self.decision_function_registry,
@@ -754,6 +759,31 @@ class OmegaControlPlane:
     def cancel_agent_workflow(self, workflow_id: str):
         self._require_authority()
         return self.coordination.cancel_workflow(workflow_id)
+
+    def list_resource_functions(self) -> dict[str, Any]:
+        """List function 008 and its 100 registered infrastructure capabilities."""
+        self._require_authority()
+        return {
+            "parent": dict(self.resource_function_registry.parent),
+            "subfunctions": self.resource_function_registry.list_subfunctions(),
+            "validation": self.resource_function_registry.validate(),
+            "capabilities": self.resource_function_runtime.list_capabilities(),
+        }
+
+    def execute_resource_subfunction(
+        self, function_id: str, payload: dict[str, Any] | None = None
+    ) -> dict[str, Any]:
+        """Inspect local infrastructure resources without changing system state."""
+        self._require_authority()
+        result = self.resource_function_runtime.execute(function_id, payload)
+        self.evidence_function_runtime.record_activity(
+            function_id, "resource_subfunction.request",
+            actor=str((payload or {}).get("actor", "omega")),
+            outcome=str(result.get("status", "failed")),
+            details={"executed": result.get("executed", False),
+                     "mutation_applied": result.get("mutation_applied", False)},
+        )
+        return result
 
     def status(self) -> dict[str, Any]:
         """Return operational state without implying deployment certification."""
