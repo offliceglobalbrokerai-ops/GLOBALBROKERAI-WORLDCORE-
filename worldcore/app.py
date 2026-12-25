@@ -22,6 +22,7 @@ from worldcore.intelligence import IntelligenceStore
 from worldcore.intelligence_io import IntelligenceIO
 from worldcore.kernel import Kernel, ModuleState
 from worldcore.omega import OmegaControlPlane
+from worldcore.omega_runtime import OmegaRuntime
 from worldcore.pico import MetricSeries, analyze_series
 from worldcore.pico.store import PicoStore
 from worldcore.plugins import PluginEngine, PluginManifest
@@ -462,6 +463,11 @@ def create_app(
         "tenant_plugin_runtime_policy": application.state.tenant_plugin_runtime_policy,
     })
 
+    # Initialize the host runtime only after OMEGA and its native services are bound.
+    # This performs read-only status validation; it does not dispatch business work.
+    application.state.omega_runtime = OmegaRuntime()
+    application.state.omega_runtime.start(omega)
+
     @application.get("/entitlements", tags=["system"])
     def get_entitlements() -> dict[str, object]:
         """Expose the permanent Free Core and optional Premium feature catalogue."""
@@ -471,6 +477,11 @@ def create_app(
     def health() -> dict[str, str]:
         """Return process health without contacting external services."""
         return {"status": "ok", "service": "worldcore"}
+
+    @application.get("/omega/runtime", tags=["omega"])
+    def omega_runtime_status() -> dict[str, object]:
+        """Expose host detection and adaptive runtime readiness without executing work."""
+        return application.state.omega_runtime.inspect()
 
     @application.get("/kernel/health", tags=["kernel"])
     def kernel_health() -> dict[str, object]:
