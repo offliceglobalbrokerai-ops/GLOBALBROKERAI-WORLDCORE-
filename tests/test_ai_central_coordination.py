@@ -1,0 +1,87 @@
+from dataclasses import dataclass
+
+import pytest
+
+from worldcore.ai.central_coordination import (
+    CentralCoordinationRuntime,
+    SUBFUNCTIONS,
+    UnknownSubfunction,
+    UnsupportedSubfunctionOperation,
+)
+from worldcore.ai.orchestrator import AIOrchestrator
+from worldcore.ai.providers import ProviderResponse
+from worldcore.database import TaskStore
+
+
+@dataclass
+class FakeProvider:
+    name: str = "local-test"
+
+    def generate(self, prompt: str, *, model: str, timeout: float = 60.0) -> ProviderResponse:
+        return ProviderResponse(text=f"{model}:{prompt}", provider=self.name, model=model)
+
+
+@pytest.fixture
+def runtime():
+    orchestrator = AIOrchestrator()
+    orchestrator.register_provider(FakeProvider())
+    return CentralCoordinationRuntime(orchestrator, TaskStore(":memory:"))
+
+
+def test_catalog_contains_500_unique_subfunctions():
+    ids = [item.subfunction_id for item in SUBFUNCTIONS]
+    assert len(ids) == 500
+    assert len(set(ids)) == 500
+    assert ids[0] == "001.001"
+    assert ids[-1] == "001.500"
+
+
+def test_list_and_status_expose_registry(runtime):
+    items = runtime.list_subfunctions()
+    assert len(items) == 500
+    assert runtime.status()["registered_subfunctions"] == 500
+
+
+def test_control_subfunction_returns_live_status(runtime):
+    result = runtime.execute("001.001", action="status")
+    assert result["registered_subfunctions"] == 500
+    assert result["providers"] == ["local-test"]
+
+
+def test_model_subfunction_lists_provider_and_generates(runtime):
+    assert runtime.execute("001.051", action="list") == {"providers": ["local-test"]}
+    result = runtime.execute(
+        "001.051",
+        action="generate",
+        payload={"prompt": "hello", "provider": "local-test", "model": "tiny"},
+    )
+    assert result["text"] == "tiny:hello"
+
+
+def test_request_subfunction_validates_explicit_routing(runtime):
+    result = runtime.execute(
+        "001.101",
+        action="validate",
+        payload={"prompt": "hello", "provider": "local-test", "model": "tiny"},
+    )
+    assert result["valid"] is True
+    with pytest.raises(ValueError):
+        runtime.execute("001.101", action="validate", payload={"prompt": " "})
+
+
+def test_task_subfunction_creates_and_lists_persisted_task(runtime):
+    created = runtime.execute(
+        "001.301",
+        action="create",
+        payload={"prompt": "hello", "provider": "local-test", "model": "tiny"},
+    )
+    listed = runtime.execute("001.301", action="list")
+    assert created["status"] == "queued"
+    assert listed["tasks"][0]["task_id"] == created["task_id"]
+
+
+def test_unknown_ids_and_unsupported_actions_are_rejected(runtime):
+    with pytest.raises(UnknownSubfunction):
+        runtime.execute("001.501", action="inspect")
+    with pytest.raises(UnsupportedSubfunctionOperation):
+        runtime.execute("001.251", action="generate")
