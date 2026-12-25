@@ -110,3 +110,34 @@ def test_task_account_session_works_when_operator_api_token_is_configured(tmp_pa
     assert response.status_code == 201
     assert client.get("/tasks").status_code == 200
 
+
+
+def test_task_api_persists_optional_subfunction_selection(tmp_path):
+    client = account_client(create_app(tmp_path / "subfunction-api.sqlite3"))
+    created = client.post(
+        "/tasks",
+        json={
+            "prompt": "hello",
+            "provider": "ollama",
+            "model": "qwen",
+            "subfunction_id": "ORC-0003",
+        },
+    )
+    assert created.status_code == 201
+    task = created.json()
+    assert task["subfunction_id"] == "ORC-0003"
+    assert client.get(f"/tasks/{task['task_id']}").json()["subfunction_id"] == "ORC-0003"
+
+
+def test_task_api_rejects_malformed_subfunction_identifier(tmp_path):
+    client = account_client(create_app(tmp_path / "bad-subfunction-api.sqlite3"))
+    response = client.post(
+        "/tasks",
+        json={
+            "prompt": "hello",
+            "provider": "ollama",
+            "model": "qwen",
+            "subfunction_id": "EXEC-SHELL",
+        },
+    )
+    assert response.status_code == 422
