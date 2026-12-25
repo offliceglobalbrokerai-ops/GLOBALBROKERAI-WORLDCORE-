@@ -426,14 +426,18 @@ class AIOrchestratorBatchRuntime:
                         (_now(), tenant, "ai_orchestrator.007", item["group"], record_id),
                     )
                     db.execute(
-                        "DELETE FROM ai_orchestrator_memory_terms WHERE tenant_id=? AND record_id=?",
+                        "DELETE FROM ai_orchestrator_memory_terms "
+                        "WHERE tenant_id=? AND record_id=?",
                         (tenant, record_id),
                     )
                 else:
                     db.execute(
                         "UPDATE ai_orchestrator_batch_records SET status=?,updated_at=? "
                         "WHERE tenant_id=? AND parent_id=? AND record_type=? AND record_id=?",
-                        (new_state, _now(), tenant, "ai_orchestrator.007", item["group"], record_id),
+                        (
+                            new_state, _now(), tenant, "ai_orchestrator.007",
+                            item["group"], record_id,
+                        ),
                     )
             return {"status": new_state, "record_id": record_id}
         if action == 10:
@@ -518,7 +522,9 @@ class AIOrchestratorBatchRuntime:
                 valid = {
                     "string": lambda item: isinstance(item, str),
                     "integer": lambda item: isinstance(item, int) and not isinstance(item, bool),
-                    "number": lambda item: isinstance(item, (int, float)) and not isinstance(item, bool),
+                    "number": lambda item: (
+                        isinstance(item, (int, float)) and not isinstance(item, bool)
+                    ),
                     "boolean": lambda item: isinstance(item, bool),
                     "object": lambda item: isinstance(item, dict),
                     "array": lambda item: isinstance(item, list),
@@ -635,7 +641,11 @@ class AIOrchestratorBatchRuntime:
                 rows = db.execute("""SELECT * FROM ai_orchestrator_batch_records
                     WHERE tenant_id=? AND parent_id=? AND record_type=?
                     ORDER BY created_at DESC LIMIT ?""",
-                    (tenant,parent,record_type,min(max(int(payload.get("limit",100)),1),500))).fetchall()
+                    (
+                        tenant, parent, record_type,
+                        min(max(int(payload.get("limit", 100)), 1), 500),
+                    ),
+                ).fetchall()
             if action == 15:
                 with self._connect() as db:
                     count = db.execute(
