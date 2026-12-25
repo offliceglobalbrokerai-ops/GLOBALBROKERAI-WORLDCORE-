@@ -279,3 +279,29 @@ def test_omega_external_write_rejects_wrong_approval_scope(tmp_path):
             "test_api", "POST", "/records", {"name": "sample"},
             approved=True, approval_reference=case["case_id"],
         )
+
+
+def test_external_connector_approval_fails_closed_without_identity_provider(tmp_path):
+    from worldcore.kernel import Kernel
+    from worldcore.omega import OmegaControlPlane
+
+    omega = OmegaControlPlane(Kernel(tmp_path / "omega-approval-provider-required.sqlite3"))
+    case = omega.decision_function_runtime.approvals.create(
+        "Approve external connector write",
+        {
+            "connector_id": "test_api",
+            "method": "POST",
+            "path": "/records",
+            "approval_scope": "external_connector:test_api:POST:/records",
+        },
+    )
+    function_id = omega.decision_function_registry.parent["function_id"] + ".067"
+
+    result = omega.execute_decision_subfunction(
+        function_id,
+        {"case_id": case["case_id"], "identity_assertion": {}},
+    )
+
+    assert result["status"] == "identity_provider_required"
+    assert result["execution_authorized"] is False
+    assert omega.decision_function_runtime.approvals.get(case["case_id"])["state"] == "pending"
