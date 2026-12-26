@@ -94,6 +94,7 @@ export default function ProjectBuilderPanel() {
       setWorkspaceReady(false);
       setActiveFilePath("");
       setFileContent("");
+      setFileVersions([]);
       return;
     }
     let active = true;
@@ -101,6 +102,7 @@ export default function ProjectBuilderPanel() {
     setWorkspaceReady(false);
     setActiveFilePath("");
     setFileContent("");
+    setFileVersions([]);
     setFileMessage("");
     void api.projectFiles(selectedId).then((result) => {
       if (!active) return;
