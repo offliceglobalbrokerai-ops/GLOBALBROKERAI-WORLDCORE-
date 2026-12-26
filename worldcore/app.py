@@ -154,6 +154,11 @@ class IDEProjectFileWrite(BaseModel):
     content: str = Field(max_length=1_000_000)
 
 
+class IDEProjectFileRename(BaseModel):
+    source_path: str = Field(min_length=1, max_length=512)
+    destination_path: str = Field(min_length=1, max_length=512)
+
+
 class AuthRegister(BaseModel):
     email: str = Field(min_length=3, max_length=254)
     display_name: str = Field(min_length=1, max_length=120)
@@ -600,6 +605,51 @@ def create_app(
             )
         except FileNotFoundError as exc:
             raise HTTPException(status_code=404, detail="Project workspace is not initialized") from exc
+        except ProjectWorkspaceError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    @application.post("/projects/{project_id}/files/rename", tags=["ide-projects"])
+    def rename_ide_project_file(
+        project_id: str, payload: IDEProjectFileRename, request: Request
+    ) -> dict[str, object]:
+        """Rename one file in an owned project without replacing a destination."""
+        user, _ = require_account(request)
+        project = application.state.project_store.get_project(
+            project_id, workspace_id=str(user["user_id"])
+        )
+        if project is None:
+            raise HTTPException(status_code=404, detail="Project not found")
+        try:
+            return application.state.project_workspace.rename_file(
+                str(user["user_id"]),
+                project_id,
+                payload.source_path,
+                payload.destination_path,
+            )
+        except FileNotFoundError as exc:
+            raise HTTPException(status_code=404, detail="Source file not found") from exc
+        except FileExistsError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        except ProjectWorkspaceError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    @application.delete("/projects/{project_id}/files/content", tags=["ide-projects"])
+    def delete_ide_project_file(
+        project_id: str, request: Request, path: str = Query(min_length=1, max_length=512)
+    ) -> dict[str, object]:
+        """Delete one regular file from an owned project workspace."""
+        user, _ = require_account(request)
+        project = application.state.project_store.get_project(
+            project_id, workspace_id=str(user["user_id"])
+        )
+        if project is None:
+            raise HTTPException(status_code=404, detail="Project not found")
+        try:
+            return application.state.project_workspace.delete_file(
+                str(user["user_id"]), project_id, path
+            )
+        except FileNotFoundError as exc:
+            raise HTTPException(status_code=404, detail="File not found") from exc
         except ProjectWorkspaceError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
 
