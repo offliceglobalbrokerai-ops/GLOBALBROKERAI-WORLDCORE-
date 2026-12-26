@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { api, setAccountToken, type AccountUser, type IDEProject, type IDEProjectFile } from "./api";
+import { api, setAccountToken, type AccountUser, type IDEProject, type IDEProjectFile, type IDEProjectFileVersion } from "./api";
 
 export default function ProjectBuilderPanel() {
   const [account, setAccount] = useState<AccountUser | null>(null);
@@ -23,6 +23,9 @@ export default function ProjectBuilderPanel() {
   const [fileMessage, setFileMessage] = useState("");
   const [renamePath, setRenamePath] = useState("");
   const [renaming, setRenaming] = useState(false);
+  const [fileVersions, setFileVersions] = useState<IDEProjectFileVersion[]>([]);
+  const [historyLoading, setHistoryLoading] = useState(false);
+  const [restoringVersion, setRestoringVersion] = useState("");
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -193,6 +196,39 @@ export default function ProjectBuilderPanel() {
     }
   }
 
+  async function loadFileHistory(projectId: string, path: string) {
+    setHistoryLoading(true);
+    try {
+      const result = await api.projectFileHistory(projectId, path);
+      setFileVersions(result.versions);
+    } catch (reason) {
+      setFileVersions([]);
+      setFileMessage(reason instanceof Error ? reason.message : "File history unavailable");
+    } finally {
+      setHistoryLoading(false);
+    }
+  }
+
+  async function restoreFileVersion(version: IDEProjectFileVersion) {
+    if (!selectedId || !activeFilePath) return;
+    if (!window.confirm(`Restore saved version from ${new Date(version.created_at).toLocaleString()}? Current content will be saved as another version.`)) return;
+    setRestoringVersion(version.version_id);
+    setFileBusy(true);
+    setFileMessage("");
+    try {
+      const result = await api.restoreProjectFileVersion(selectedId, activeFilePath, version.version_id);
+      const current = await api.readProjectFile(selectedId, activeFilePath);
+      setFileContent(current.content);
+      await loadFileHistory(selectedId, activeFilePath);
+      setFileMessage(`Version restored · ${result.size} bytes`);
+    } catch (reason) {
+      setFileMessage(reason instanceof Error ? reason.message : "File version could not be restored");
+    } finally {
+      setFileBusy(false);
+      setRestoringVersion("");
+    }
+  }
+
   async function openFile(path: string) {
     if (!selectedId) return;
     setFileBusy(true);
@@ -201,6 +237,7 @@ export default function ProjectBuilderPanel() {
       const result = await api.readProjectFile(selectedId, path);
       setActiveFilePath(result.path);
       setFileContent(result.content);
+      await loadFileHistory(selectedId, result.path);
     } catch (reason) {
       setFileMessage(reason instanceof Error ? reason.message : "File could not be opened");
     } finally {
@@ -219,6 +256,7 @@ export default function ProjectBuilderPanel() {
       const result = await api.projectFiles(selectedId);
       setFiles(result.files);
       setActiveFilePath(destinationPath);
+      setFileVersions([]);
       setRenamePath("");
       setRenaming(false);
       setFileMessage("File renamed");
@@ -238,6 +276,7 @@ export default function ProjectBuilderPanel() {
       await api.deleteProjectFile(selectedId, activeFilePath);
       setActiveFilePath("");
       setFileContent("");
+      setFileVersions([]);
       setRenamePath("");
       setRenaming(false);
       await loadFiles(selectedId);
@@ -256,7 +295,8 @@ export default function ProjectBuilderPanel() {
     try {
       await api.writeProjectFile(selectedId, activeFilePath.trim(), fileContent);
       await loadFiles(selectedId);
-      setFileMessage("Saved");
+      await loadFileHistory(selectedId, activeFilePath.trim());
+      setFileMessage("Saved · previous content preserved in history");
     } catch (reason) {
       setFileMessage(reason instanceof Error ? reason.message : "File could not be saved");
     } finally {
@@ -336,6 +376,26 @@ export default function ProjectBuilderPanel() {
                   <label>Relative file path<input value={activeFilePath} onChange={(event) => setActiveFilePath(event.target.value)} maxLength={512} placeholder="src/main.py" /></label>
                   {renaming && <label>New file path<input value={renamePath} onChange={(event) => setRenamePath(event.target.value)} maxLength={512} placeholder="src/renamed.py" /></label>}
                   <textarea value={fileContent} onChange={(event) => setFileContent(event.target.value)} rows={18} maxLength={1_000_000} spellCheck={false} placeholder="Write UTF-8 source or text here…" />
+                  {activeFilePath && !renaming && (
+                    <div className="ide-file-history">
+                      <div className="ide-file-history-heading">
+                        <strong>Version history</strong>
+                        <span>{historyLoading ? "Loading…" : `${fileVersions.length} saved versions`}</span>
+                      </div>
+                      {fileVersions.length === 0 && !historyLoading
+                        ? <p className="muted">No previous versions yet. Save changes to create the first revision.</p>
+                        : <ul>
+                            {fileVersions.map((version) => (
+                              <li key={version.version_id}>
+                                <span><strong>{new Date(version.created_at).toLocaleString()}</strong><small>{version.size.toLocaleString()} bytes</small></span>
+                                <button className="secondary" onClick={() => void restoreFileVersion(version)} disabled={fileBusy}>
+                                  {restoringVersion === version.version_id ? "Restoring…" : "Restore"}
+                                </button>
+                              </li>
+                            ))}
+                          </ul>}
+                    </div>
+                  )}
                   <div className="ide-editor-actions">
                     <button onClick={() => { setActiveFilePath(""); setFileContent(""); setRenaming(false); setRenamePath(""); setFileMessage(""); }} disabled={fileBusy}>New file</button>
                     {activeFilePath && !renaming && <button className="secondary" onClick={() => { setRenamePath(activeFilePath); setRenaming(true); }} disabled={fileBusy}>Rename</button>}
