@@ -22,6 +22,7 @@ from worldcore.entitlements import feature_catalogue, trusted_premium_grants
 from worldcore.intelligence import IntelligenceStore
 from worldcore.intelligence_io import IntelligenceIO
 from worldcore.kernel import Kernel, ModuleState
+from worldcore.language_ecosystem_integration import LanguageEcosystemIntegration
 from worldcore.omega import OmegaControlPlane
 from worldcore.pico import MetricSeries, analyze_series
 from worldcore.pico.store import PicoStore
@@ -417,6 +418,8 @@ def create_app(
         application.state.plugin_process_supervisor,
     )
 
+    application.state.language_ecosystem = LanguageEcosystemIntegration(orchestrator, omega, kernel)
+
     omega.bind_services({
         "authentication": application.state.auth_service,
         "authentication_rate_limit": application.state.auth_rate_limiter,
@@ -433,6 +436,7 @@ def create_app(
         "intelligence_store": application.state.intelligence_store,
         "intelligence_io": application.state.intelligence_io,
         "ai_orchestrator": application.state.ai_orchestrator,
+        "language_ecosystem": application.state.language_ecosystem,
         "kernel": kernel,
         "plugin_engine": application.state.plugin_engine,
         "tenant_plugin_store": application.state.tenant_plugin_store,
@@ -450,6 +454,11 @@ def create_app(
     def health() -> dict[str, str]:
         """Return process health without contacting external services."""
         return {"status": "ok", "service": "worldcore"}
+
+    @application.get("/language-ecosystem/status", tags=["development"])
+    def language_ecosystem_status() -> dict[str, object]:
+        """Expose the read-only catalogue and local toolchain status to WORLDCORE IDE."""
+        return application.state.language_ecosystem.snapshot()
 
     @application.get("/kernel/health", tags=["kernel"])
     def kernel_health() -> dict[str, object]:
