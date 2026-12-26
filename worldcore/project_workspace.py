@@ -39,12 +39,31 @@ class ProjectWorkspaceStore:
         account_key = hashlib.sha256(user_id.encode("utf-8")).hexdigest()
         return self.root / account_key / self._project_key(project_id)
 
+    def _checked_workspace(self, user_id: str, project_id: str) -> Path:
+        workspace = self._workspace(user_id, project_id)
+        account_root = workspace.parent
+        if account_root.is_symlink() or workspace.is_symlink():
+            raise ProjectWorkspaceError("Symbolic links are not allowed in project workspaces")
+        resolved_account = account_root.resolve()
+        resolved_workspace = workspace.resolve()
+        if (
+            not resolved_account.is_relative_to(self.root)
+            or resolved_workspace.parent != resolved_account
+        ):
+            raise ProjectWorkspaceError("Workspace path is outside the configured root")
+        return resolved_workspace
+
     def initialize(self, user_id: str, project_id: str) -> dict[str, Any]:
         workspace = self._workspace(user_id, project_id)
-        workspace.mkdir(parents=True, exist_ok=True)
-        resolved = workspace.resolve()
-        if not resolved.is_relative_to(self.root):
+        self.root.mkdir(parents=True, exist_ok=True)
+        account_root = workspace.parent
+        if account_root.is_symlink() or workspace.is_symlink():
+            raise ProjectWorkspaceError("Symbolic links are not allowed in project workspaces")
+        account_root.mkdir(exist_ok=True)
+        if not account_root.resolve().is_relative_to(self.root):
             raise ProjectWorkspaceError("Workspace path is outside the configured root")
+        workspace.mkdir(exist_ok=True)
+        self._checked_workspace(user_id, project_id)
         return {"initialized": True, "file_count": 0, "max_file_bytes": MAX_TEXT_BYTES}
 
     @staticmethod
@@ -65,7 +84,7 @@ class ProjectWorkspaceStore:
         if not workspace.exists() or not workspace.is_dir():
             raise FileNotFoundError("Project workspace is not initialized")
         resolved_workspace = workspace.resolve()
-        if not resolved_workspace.is_relative_to(self.root):
+        if workspace.is_symlink() or not resolved_workspace.is_relative_to(self.root):
             raise ProjectWorkspaceError("Workspace path is outside the configured root")
         current = resolved_workspace
         for part in relative.parts[:-1]:
@@ -91,9 +110,7 @@ class ProjectWorkspaceStore:
         workspace = self._workspace(user_id, project_id)
         if not workspace.exists():
             raise FileNotFoundError("Project workspace is not initialized")
-        workspace = workspace.resolve()
-        if not workspace.is_relative_to(self.root):
-            raise ProjectWorkspaceError("Workspace path is outside the configured root")
+        workspace = self._checked_workspace(user_id, project_id)
         files: list[dict[str, Any]] = []
         for current, directories, filenames in os.walk(workspace, followlinks=False):
             current_path = Path(current)
@@ -116,7 +133,7 @@ class ProjectWorkspaceStore:
         return {"files": files, "truncated": False, "limit": MAX_FILES}
 
     def read_text(self, user_id: str, project_id: str, path: str) -> dict[str, Any]:
-        workspace = self._workspace(user_id, project_id)
+        workspace = self._checked_workspace(user_id, project_id)
         relative = self._relative_path(path)
         target = self._target(workspace, relative)
         if not target.exists() or not target.is_file():
