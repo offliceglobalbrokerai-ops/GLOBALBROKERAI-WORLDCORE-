@@ -80,11 +80,12 @@ class OmegaContextStore:
                 """
             )
 
-            review_columns = {
-                row["name"] for row in self._connect().execute(
-                    "PRAGMA table_info(omega_agent_reviews)"
-                ).fetchall()
-            }
+            with self._connect() as schema_db:
+                review_columns = {
+                    row["name"] for row in schema_db.execute(
+                        "PRAGMA table_info(omega_agent_reviews)"
+                    ).fetchall()
+                }
             if "tenant_id" not in review_columns:
                 with self._connect() as migration_db:
                     migration_db.execute(
