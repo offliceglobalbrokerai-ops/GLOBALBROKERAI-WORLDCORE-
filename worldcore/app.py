@@ -19,6 +19,7 @@ from worldcore.ai.worker import TaskWorker
 from worldcore.agent_adapter import register_ai_agent_handlers
 from worldcore.database import TaskStore
 from worldcore.project_store import ProjectConflictError, ProjectStore
+from worldcore.project_workspace import ProjectWorkspaceError, ProjectWorkspaceStore
 from worldcore.entitlements import feature_catalogue, trusted_premium_grants
 from worldcore.intelligence import IntelligenceStore
 from worldcore.intelligence_io import IntelligenceIO
@@ -146,6 +147,11 @@ class IDEProjectCreate(BaseModel):
     description: str = Field(default="", max_length=1000)
     language: str = Field(min_length=1, max_length=80)
     framework: str = Field(default="", max_length=80)
+
+
+class IDEProjectFileWrite(BaseModel):
+    path: str = Field(min_length=1, max_length=512)
+    content: str = Field(max_length=1_000_000)
 
 
 class AuthRegister(BaseModel):
@@ -364,6 +370,9 @@ def create_app(
     application.state.auth_rate_limiter = AuthRateLimiter(limit=10, window_seconds=60)
     application.state.task_store = TaskStore(database_path)
     application.state.project_store = ProjectStore(database_path)
+    application.state.project_workspace = ProjectWorkspaceStore(
+        Path(database_path).expanduser().parent / "ide_workspaces"
+    )
     application.state.task_worker = TaskWorker(application.state.task_store, orchestrator)
     application.state.pico_store = PicoStore(database_path)
     application.state.intelligence_store = IntelligenceStore(database_path)
@@ -517,6 +526,80 @@ def create_app(
         if project is None:
             raise HTTPException(status_code=404, detail="Project not found")
         return project
+
+    @application.post("/projects/{project_id}/workspace", tags=["ide-projects"])
+    def initialize_ide_project_workspace(project_id: str, request: Request) -> dict[str, object]:
+        """Initialize an isolated file workspace for an owned project."""
+        user, _ = require_account(request)
+        project = application.state.project_store.get_project(
+            project_id, workspace_id=str(user["user_id"])
+        )
+        if project is None:
+            raise HTTPException(status_code=404, detail="Project not found")
+        try:
+            return application.state.project_workspace.initialize(
+                str(user["user_id"]), project_id
+            )
+        except ProjectWorkspaceError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    @application.get("/projects/{project_id}/files", tags=["ide-projects"])
+    def list_ide_project_files(project_id: str, request: Request) -> dict[str, object]:
+        """List bounded text-workspace files without exposing absolute paths."""
+        user, _ = require_account(request)
+        project = application.state.project_store.get_project(
+            project_id, workspace_id=str(user["user_id"])
+        )
+        if project is None:
+            raise HTTPException(status_code=404, detail="Project not found")
+        try:
+            return application.state.project_workspace.list_files(
+                str(user["user_id"]), project_id
+            )
+        except FileNotFoundError as exc:
+            raise HTTPException(status_code=404, detail="Project workspace is not initialized") from exc
+        except ProjectWorkspaceError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    @application.get("/projects/{project_id}/files/content", tags=["ide-projects"])
+    def read_ide_project_file(
+        project_id: str, request: Request, path: str = Query(min_length=1, max_length=512)
+    ) -> dict[str, object]:
+        """Read one UTF-8 text file from an owned project workspace."""
+        user, _ = require_account(request)
+        project = application.state.project_store.get_project(
+            project_id, workspace_id=str(user["user_id"])
+        )
+        if project is None:
+            raise HTTPException(status_code=404, detail="Project not found")
+        try:
+            return application.state.project_workspace.read_text(
+                str(user["user_id"]), project_id, path
+            )
+        except FileNotFoundError as exc:
+            raise HTTPException(status_code=404, detail="File not found") from exc
+        except ProjectWorkspaceError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    @application.put("/projects/{project_id}/files/content", tags=["ide-projects"])
+    def write_ide_project_file(
+        project_id: str, payload: IDEProjectFileWrite, request: Request
+    ) -> dict[str, object]:
+        """Create or replace one bounded UTF-8 text file in an owned project workspace."""
+        user, _ = require_account(request)
+        project = application.state.project_store.get_project(
+            project_id, workspace_id=str(user["user_id"])
+        )
+        if project is None:
+            raise HTTPException(status_code=404, detail="Project not found")
+        try:
+            return application.state.project_workspace.write_text(
+                str(user["user_id"]), project_id, payload.path, payload.content
+            )
+        except FileNotFoundError as exc:
+            raise HTTPException(status_code=404, detail="Project workspace is not initialized") from exc
+        except ProjectWorkspaceError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
 
     @application.get("/kernel/health", tags=["kernel"])
     def kernel_health() -> dict[str, object]:
