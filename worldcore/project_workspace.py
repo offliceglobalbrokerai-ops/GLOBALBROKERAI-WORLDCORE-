@@ -64,7 +64,12 @@ class ProjectWorkspaceStore:
             raise ProjectWorkspaceError("Workspace path is outside the configured root")
         workspace.mkdir(exist_ok=True)
         self._checked_workspace(user_id, project_id)
-        return {"initialized": True, "file_count": 0, "max_file_bytes": MAX_TEXT_BYTES}
+        listing = self.list_files(user_id, project_id)
+        return {
+            "initialized": True,
+            "file_count": len(listing["files"]),
+            "max_file_bytes": MAX_TEXT_BYTES,
+        }
 
     @staticmethod
     def _relative_path(path: str) -> PurePosixPath:
