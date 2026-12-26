@@ -86,7 +86,7 @@ export default function ProjectBuilderPanel() {
   const editorSearchCount = editorSearch
     ? fileContent.toLocaleLowerCase().split(editorSearch.toLocaleLowerCase()).length - 1
     : 0;
-  const editorSuggestionPrefix = fileContent.slice(0, editorCursor).match(/[A-Za-z_$][\\w$]*$/)?.[0] ?? "";
+  const editorSuggestionPrefix = fileContent.slice(0, editorCursor).match(/[A-Za-z_$][\w$]*$/)?.[0] ?? "";
   const editorSuggestions = editorSuggestionPrefix.length >= 2
     ? getLocalEditorSuggestions(editorLanguage, editorSuggestionPrefix)
     : [];
@@ -117,7 +117,7 @@ export default function ProjectBuilderPanel() {
   function applyEditorSuggestion(suggestion: string) {
     const editor = editorRef.current;
     const cursor = editor?.selectionStart ?? editorCursor;
-    const prefix = fileContent.slice(0, cursor).match(/[A-Za-z_$][\\w$]*$/)?.[0] ?? "";
+    const prefix = fileContent.slice(0, cursor).match(/[A-Za-z_$][\w$]*$/)?.[0] ?? "";
     if (!prefix) return;
     const start = cursor - prefix.length;
     const next = fileContent.slice(0, start) + suggestion + fileContent.slice(cursor);
