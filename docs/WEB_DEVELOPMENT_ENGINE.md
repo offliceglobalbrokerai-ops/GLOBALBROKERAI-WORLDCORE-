@@ -28,7 +28,7 @@ Every catalogue item has a stable ID, category, implementation kind, local tool 
 - `application.state.web_development`: application-level integration instance.
 - OMEGA service binding: the adapter is registered under `web_development`.
 - `tests/test_web_development.py`: catalogue coverage, copy isolation, discovery behavior, endpoint and safety tests.
-- `tests/test_web_development_integration.py`: regression coverage for platform service bindings and explicit safety state.
+- `tests/test_web_development_integration.py`: regression coverage for platform service bindings, accurate IDE connection status, read-only HTTP behavior and explicit safety state.
 
 ## API contract
 
@@ -37,7 +37,7 @@ The endpoint returns:
 - `service`, `version`, and the hierarchical `catalogue`.
 - `summary`: section, group and item counts plus local toolchain availability totals.
 - `toolchains`: one status record per catalogue item. Status is `available`, `not_installed`, or `not_applicable`; only command names are returned, never executable paths.
-- `integrations`: explicit connection state for AI Orchestrator, OMEGA, Kernel and WORLDCORE IDE.
+- `integrations`: explicit connection state for AI Orchestrator, OMEGA, Kernel and WORLDCORE IDE. The IDE entry reports `connected: false` and `surface_available: true` until an IDE client actually connects; the endpoint alone is not evidence of a live client connection.
 - `safety`: explicit false values for package installation, runtime downloads, compiler execution, user-code execution, database startup, absolute-path exposure, automatic provider fallback, Kernel execution capability grants and external dispatch.
 
 The AI Orchestrator reports available providers, but provider routing remains explicit. The endpoint does not submit work to an AI provider.
