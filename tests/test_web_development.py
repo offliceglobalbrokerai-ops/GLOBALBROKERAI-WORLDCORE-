@@ -61,3 +61,18 @@ def test_snapshot_reports_tree_counts_and_safe_discovery():
         "starts_database_services": False,
         "exposes_absolute_paths": False,
     }
+
+
+def test_web_development_catalogue_api_is_read_only_and_available_to_ide(tmp_path):
+    from fastapi.testclient import TestClient
+    from worldcore.app import create_app
+
+    client = TestClient(create_app(database_path=tmp_path / "web-development-api.sqlite3"))
+    response = client.get("/web-development/catalogue")
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["service"] == "worldcore.web_development"
+    assert payload["summary"]["sections"] == 3
+    assert payload["safety"]["executes_user_code"] is False
+    assert payload["safety"]["installs_packages"] is False
