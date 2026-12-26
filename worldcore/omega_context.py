@@ -88,6 +88,7 @@ class OmegaContextStore:
                 for table in (
                     "omega_context_decisions",
                     "omega_context_conflicts",
+                    "omega_agent_reviews",
                 ):
                     columns = {
                         row["name"] for row in migration_db.execute(
