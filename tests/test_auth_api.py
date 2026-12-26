@@ -115,3 +115,29 @@ def test_async_ai_workflow_approval_uses_authenticated_actor_and_tenant(tmp_path
     assert response.status_code == 200
     assert observed["payload"]["tenant_id"] == user_id
     assert observed["payload"]["approved_by"] == user_id
+
+
+
+def test_global_omega_and_kernel_admin_fail_closed_without_admin_token(tmp_path, monkeypatch):
+    monkeypatch.delenv("WORLDCORE_API_TOKEN", raising=False)
+    monkeypatch.delenv("WORLDCORE_READ_TOKEN", raising=False)
+    client = TestClient(create_app(tmp_path / "admin-closed.sqlite3"))
+
+    assert client.get("/kernel/config").status_code == 503
+    assert client.get("/omega/context/decisions").status_code == 503
+    assert client.post(
+        "/omega/context/decisions",
+        json={"subject": "x", "decision": "y"},
+    ).status_code == 503
+
+
+def test_global_omega_and_kernel_admin_accept_configured_admin_token(tmp_path, monkeypatch):
+    admin_token = "worldcore-admin-test-token-long-enough"
+    monkeypatch.setenv("WORLDCORE_API_TOKEN", admin_token)
+    monkeypatch.delenv("WORLDCORE_READ_TOKEN", raising=False)
+    client = TestClient(create_app(tmp_path / "admin-token.sqlite3"))
+    headers = {"Authorization": f"Bearer {admin_token}"}
+
+    assert client.get("/kernel/config", headers=headers).status_code == 200
+    assert client.get("/omega/context/decisions", headers=headers).status_code == 200
+    assert client.get("/kernel/config").status_code == 401
