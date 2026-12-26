@@ -141,9 +141,12 @@ class OmegaControlPlane:
         return {"nodes": nodes, "edges": edges, "source": "kernel_module_registry"}
 
 
-    def review_agent_task(self, task_id: str, outcome: str, findings: str = "", evidence=None, reviewer: str = "omega"):
+    def review_agent_task(
+        self, task_id: str, outcome: str, findings: str = "",
+        evidence=None, reviewer: str = "omega", tenant_id: str | None = None,
+    ):
         self._require_authority()
-        task = self.agent_fleet.store.get_task(task_id)
+        task = self.agent_fleet.store.get_task(task_id, tenant_id=tenant_id)
         if task is None:
             raise KeyError("Agent task not found")
         if task["state"] != "succeeded" and outcome == "accepted":
@@ -159,9 +162,23 @@ class OmegaControlPlane:
         )
         return result
 
-    def list_agent_reviews(self, task_id: str | None = None, limit: int = 100):
+    def list_agent_reviews(
+        self, task_id: str | None = None, limit: int = 100,
+        tenant_id: str | None = None,
+    ):
         self._require_authority()
-        return self.context.list_agent_reviews(task_id, limit)
+        if tenant_id is None:
+            return self.context.list_agent_reviews(task_id, limit)
+        if task_id is not None:
+            if self.agent_fleet.store.get_task(
+                task_id, tenant_id=tenant_id
+            ) is None:
+                raise KeyError("Agent task not found")
+            return self.context.list_agent_reviews(task_id, limit)
+        reviews = []
+        for task in self.agent_fleet.store.list_tasks(500, tenant_id=tenant_id):
+            reviews.extend(self.context.list_agent_reviews(task["task_id"], limit))
+        return reviews[:limit]
 
     def create_context_conflict(self, subject: str, description: str, severity: str = "medium",
                                 source_type: str = "manual", source_id: str = "omega"):
@@ -626,87 +643,127 @@ class OmegaControlPlane:
         return result
 
     async def submit_agent_task(
-        self, task_id: str, agent_id: str, objective: str
+        self, task_id: str, agent_id: str, objective: str,
+        tenant_id: str = "system",
     ):
-        """Submit a durable specialist task under OMEGA authority."""
+        """Submit a durable specialist task within one tenant."""
         self._require_authority()
-        return await self.agent_fleet.submit(task_id, agent_id, objective)
+        return await self.agent_fleet.submit(
+            task_id, agent_id, objective, tenant_id=tenant_id
+        )
 
-    async def run_agent_tasks(self):
-        """Run queued specialist tasks using only explicitly registered handlers."""
+    async def run_agent_tasks(self, tenant_id: str | None = None):
+        """Run only specialist tasks belonging to the selected tenant."""
         self._require_authority()
-        if self.agent_fleet.status()["configured_handler_count"] == 0:
+        if self.agent_fleet.status(tenant_id=tenant_id)["configured_handler_count"] == 0:
             raise RuntimeError("No explicitly configured agent runtime handlers are available")
-        missing_handlers = self.agent_fleet.queued_agents_without_handlers()
+        missing_handlers = self.agent_fleet.queued_agents_without_handlers(
+            tenant_id=tenant_id
+        )
         if missing_handlers:
             raise RuntimeError(
                 "Queued tasks have no configured handlers for: " + ", ".join(missing_handlers)
             )
-        completed = await self.agent_fleet.run_pending()
+        completed = await self.agent_fleet.run_pending(tenant_id=tenant_id)
         self.kernel.record_event(
             "omega.agent_fleet.batch_finished",
-            {"processed_count": len(completed),
+            {"tenant_id": tenant_id, "processed_count": len(completed),
              "states": [item.state.value for item in completed]},
             actor_id="omega",
         )
         return completed
 
-    def list_agent_tasks(self):
-        """Return persisted specialist task state without exposing claim tokens."""
+    def list_agent_tasks(self, tenant_id: str | None = None):
+        """Return persisted specialist task state for one tenant."""
         self._require_authority()
-        return self.agent_fleet.store.list_tasks(500)
+        return self.agent_fleet.store.list_tasks(500, tenant_id=tenant_id)
 
-    def create_agent_workflow(self, objective: str, max_attempts: int = 3):
+    def create_agent_workflow(self, objective: str, max_attempts: int = 3, tenant_id: str = "system"):
         self._require_authority()
-        return self.coordination.create_workflow(objective, max_attempts)
+        return self.coordination.create_workflow(objective, max_attempts, tenant_id=tenant_id)
 
-    def get_agent_workflow(self, workflow_id: str):
-        self._require_authority()
-        return self.coordination.get_workflow(workflow_id)
+    def _require_workflow_tenant(self, workflow_id: str, tenant_id: str | None) -> None:
+        if tenant_id is None:
+            return
+        workflow = self.coordination.get_workflow(workflow_id, tenant_id=tenant_id)
+        if workflow is None:
+            raise KeyError("Workflow not found")
 
-    def list_agent_workflows(self, limit: int = 100):
+    def get_agent_workflow(self, workflow_id: str, tenant_id: str | None = None):
         self._require_authority()
-        return self.coordination.list_workflows(limit)
+        workflow = self.coordination.get_workflow(workflow_id, tenant_id=tenant_id)
+        if workflow is None:
+            raise KeyError("Workflow not found")
+        return workflow
 
-    def approve_agent_workflow(self, workflow_id: str, approved_by: str):
+    def list_agent_workflows(self, limit: int = 100, tenant_id: str | None = None):
         self._require_authority()
-        return self.coordination.approve_workflow(workflow_id, approved_by)
+        return self.coordination.list_workflows(limit, tenant_id=tenant_id)
 
-    async def dispatch_agent_workflow(self, workflow_id: str):
+    def approve_agent_workflow(self, workflow_id: str, approved_by: str, tenant_id: str | None = None):
         self._require_authority()
-        return await self.coordination.dispatch_ready(workflow_id)
+        self._require_workflow_tenant(workflow_id, tenant_id)
+        return self.coordination.approve_workflow(
+            workflow_id, approved_by, tenant_id=tenant_id
+        )
 
-    def reconcile_agent_workflow(self, workflow_id: str):
+    async def dispatch_agent_workflow(self, workflow_id: str, tenant_id: str | None = None):
         self._require_authority()
-        return self.coordination.reconcile(workflow_id)
+        self._require_workflow_tenant(workflow_id, tenant_id)
+        return await self.coordination.dispatch_ready(
+            workflow_id, tenant_id=tenant_id
+        )
 
-    def retry_agent_workflow_step(self, workflow_id: str, step_id: str):
+    def reconcile_agent_workflow(self, workflow_id: str, tenant_id: str | None = None):
         self._require_authority()
-        return self.coordination.retry_step(workflow_id, step_id)
+        self._require_workflow_tenant(workflow_id, tenant_id)
+        return self.coordination.reconcile(workflow_id, tenant_id=tenant_id)
+
+    def retry_agent_workflow_step(self, workflow_id: str, step_id: str, tenant_id: str | None = None):
+        self._require_authority()
+        self._require_workflow_tenant(workflow_id, tenant_id)
+        return self.coordination.retry_step(
+            workflow_id, step_id, tenant_id=tenant_id
+        )
 
     def review_agent_workflow_step(
         self, workflow_id: str, step_id: str, outcome: str,
         findings: str = "", reviewer: str = "operator",
+        tenant_id: str | None = None,
     ):
         self._require_authority()
+        self._require_workflow_tenant(workflow_id, tenant_id)
         return self.coordination.review_step(
-            workflow_id, step_id, outcome, findings, reviewer
+            workflow_id, step_id, outcome, findings, reviewer,
+            tenant_id=tenant_id,
         )
 
-    def pause_agent_workflow(self, workflow_id: str, description: str, severity: str = "high"):
+    def pause_agent_workflow(
+        self, workflow_id: str, description: str, severity: str = "high",
+        tenant_id: str | None = None,
+    ):
         self._require_authority()
-        return self.coordination.pause_for_conflict(workflow_id, description, severity)
+        self._require_workflow_tenant(workflow_id, tenant_id)
+        return self.coordination.pause_for_conflict(
+            workflow_id, description, severity, tenant_id=tenant_id
+        )
 
-    def resume_agent_workflow(self, workflow_id: str):
+    def resume_agent_workflow(self, workflow_id: str, tenant_id: str | None = None):
         self._require_authority()
-        return self.coordination.resume_workflow(workflow_id)
+        self._require_workflow_tenant(workflow_id, tenant_id)
+        return self.coordination.resume_workflow(
+            workflow_id, tenant_id=tenant_id
+        )
 
-    def cancel_agent_workflow(self, workflow_id: str):
+    def cancel_agent_workflow(self, workflow_id: str, tenant_id: str | None = None):
         self._require_authority()
-        return self.coordination.cancel_workflow(workflow_id)
+        self._require_workflow_tenant(workflow_id, tenant_id)
+        return self.coordination.cancel_workflow(
+            workflow_id, tenant_id=tenant_id
+        )
 
-    def status(self) -> dict[str, Any]:
-        """Return operational state without implying deployment certification."""
+    def status(self, tenant_id: str | None = None) -> dict[str, Any]:
+        """Return operational state, optionally scoped to one tenant."""
         authority = self.kernel.registry.get(self.module_id)
         if authority is None or authority.state is not ModuleState.ENABLED:
             raise RuntimeError("OMEGA control authority is not enabled")
@@ -733,7 +790,11 @@ class OmegaControlPlane:
                 "execution_enabled": False,
                 "decision_engine": {"version": self.decision_engine.version, "execution_enabled": False},
             },
-            "context_intelligence": self.context.summary(),
+            "context_intelligence": (
+                self.context.summary()
+                if tenant_id is None
+                else {"available": False, "reason": "tenant_scoped_context_summary_unavailable"}
+            ),
             "modules": [
                 {
                     "module_id": item.module_id,
@@ -749,9 +810,9 @@ class OmegaControlPlane:
             "production_ready": False,
             "module_execution_mode": "declarative_metadata_only",
             "services": services,
-            "agent_fleet": self.agent_fleet.status(),
-            "agent_coordination": self.coordination.status(),
-            "agent_count": len(self.agent_fleet.status()["agents"]),
+            "agent_fleet": self.agent_fleet.status(tenant_id=tenant_id),
+            "agent_coordination": self.coordination.status(tenant_id=tenant_id),
+            "agent_count": len(self.agent_fleet.status(tenant_id=tenant_id)["agents"]),
             "external_components": list_pinned_components(),
             "external_component_count": len(list_pinned_components()),
             "service_count": len(services),
