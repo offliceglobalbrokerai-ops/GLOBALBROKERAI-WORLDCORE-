@@ -357,3 +357,17 @@ def test_project_file_history_and_restore_api_require_project_ownership(tmp_path
     assert owner.get(
         f"/projects/{project_id}/files/content", params={"path": "main.py"}
     ).json()["content"] == "original"
+
+
+
+def test_workspace_retains_at_most_fifty_revisions_per_file(tmp_path):
+    store = ProjectWorkspaceStore(tmp_path / "workspaces")
+    project_id = "cccccccc-cccc-4ccc-8ccc-cccccccccccc"
+    store.initialize("account-a", project_id)
+    store.write_text("account-a", project_id, "history.txt", "revision 0")
+    for revision in range(1, 53):
+        store.write_text("account-a", project_id, "history.txt", f"revision {revision}")
+
+    history = store.list_versions("account-a", project_id, "history.txt")
+    assert len(history["versions"]) == 50
+    assert history["truncated"] is True
