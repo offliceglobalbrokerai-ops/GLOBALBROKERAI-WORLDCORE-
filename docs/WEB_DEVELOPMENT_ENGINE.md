@@ -2,7 +2,7 @@
 
 ## Purpose
 
-A local-first, read-only catalogue and capability-discovery layer for the web development stack. It is the first implementation layer for a future project builder and controlled build/test pipeline.
+A local-first catalogue and read-only capability-discovery layer for the web development stack. It provides the stable inventory consumed by WORLDCORE IDE and is the first implementation layer for a future project builder and controlled build/test pipeline.
 
 ## Feature tree
 
@@ -22,23 +22,43 @@ Every catalogue item has a stable ID, category, implementation kind, local tool 
 
 ## Current implementation
 
-- `worldcore/web_development.py`: hierarchical catalogue, safe toolchain discovery and status snapshot.
-- `GET /web-development/catalogue`: read-only JSON endpoint.
-- `tests/test_web_development.py`: catalogue coverage, copy isolation, discovery behavior and safety tests.
+- `worldcore/web_development.py`: hierarchical catalogue, safe toolchain discovery and snapshot.
+- `worldcore/web_development_integration.py`: read-only adapter connected to the existing AI Orchestrator, OMEGA control plane and Kernel.
+- `GET /web-development/catalogue`: read-only JSON endpoint for the catalogue, local toolchain status and integration status.
+- `application.state.web_development`: application-level integration instance.
+- OMEGA service binding: the adapter is registered under `web_development`.
+- `tests/test_web_development.py`: catalogue coverage, copy isolation, discovery behavior, endpoint and safety tests.
+- `tests/test_web_development_integration.py`: regression coverage for platform service bindings and explicit safety state.
+
+## API contract
+
+The endpoint returns:
+
+- `service`, `version`, and the hierarchical `catalogue`.
+- `summary`: section, group and item counts plus local toolchain availability totals.
+- `toolchains`: one status record per catalogue item. Status is `available`, `not_installed`, or `not_applicable`; only command names are returned, never executable paths.
+- `integrations`: explicit connection state for AI Orchestrator, OMEGA, Kernel and WORLDCORE IDE.
+- `safety`: explicit false values for package installation, runtime downloads, compiler execution, user-code execution, database startup, absolute-path exposure, automatic provider fallback, Kernel execution capability grants and external dispatch.
+
+The AI Orchestrator reports available providers, but provider routing remains explicit. The endpoint does not submit work to an AI provider.
 
 ## Safety boundary
 
-Discovery calls `shutil.which` only. It does not execute a discovered binary, install packages, download runtimes, start databases, compile source code or execute user code. Absolute executable paths are never returned by the API.
+Toolchain discovery calls `shutil.which` only. It does not execute a discovered binary, install packages, download runtimes, start databases, compile source code or execute user code. Absolute executable paths are never returned by the API.
 
-This endpoint is informational. A future project generator, compiler runner, database connector or deployment service must be a separate capability with explicit identity, permissions, policy checks, resource limits, audit records and approval gates. The Kernel remains the enforcement boundary; OMEGA supervises but does not bypass Kernel policy.
+The adapter observes existing platform services; it does not grant capabilities or bypass their policies. OMEGA supervises and the Kernel remains the enforcement boundary. External dispatch is disabled and no automatic or paid AI-provider fallback is performed.
+
+This endpoint is informational. A future project generator, compiler runner, database connector or deployment service must be a separate capability with explicit identity, permissions, policy checks, resource limits, audit records and approval gates. Discovery status must never be interpreted as permission to execute a tool.
 
 ## Local validation
 
-Run from the repository root:
+Run from the repository root in the target Termux environment:
 
 ```bash
-python -m pytest -q tests/test_web_development.py
-python -m ruff check worldcore/web_development.py tests/test_web_development.py
+python -m pytest -q tests/test_web_development.py tests/test_web_development_integration.py
+python -m ruff check worldcore/web_development.py worldcore/web_development_integration.py worldcore/app.py tests/test_web_development.py tests/test_web_development_integration.py
 ```
+
+These commands are required local validation, not a claim that the tests have already passed. Keep the stacked pull request in Draft until PR #84 and its upstream dependencies are reviewed, these checks pass locally, and the integration is independently reviewed.
 
 No GitHub Actions workflow is required or added.
