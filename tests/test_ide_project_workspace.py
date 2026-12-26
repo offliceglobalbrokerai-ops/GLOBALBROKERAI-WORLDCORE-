@@ -168,3 +168,55 @@ def test_omega_supervises_project_registry_and_workspace_services(tmp_path):
         application.state.omega._services["project_workspace"]
         is application.state.project_workspace
     )
+
+
+
+def test_workspace_renames_file_without_overwriting_existing_destination(tmp_path):
+    store = ProjectWorkspaceStore(tmp_path / "workspaces")
+    project_id = "66666666-6666-4666-8666-666666666666"
+    store.initialize("account-a", project_id)
+    store.write_text("account-a", project_id, "src/old.py", "old content")
+    store.write_text("account-a", project_id, "src/current.py", "keep this")
+
+    renamed = store.rename_file(
+        "account-a", project_id, "src/old.py", "src/new.py"
+    )
+    assert renamed == {
+        "source_path": "src/old.py",
+        "path": "src/new.py",
+        "renamed": True,
+    }
+    assert store.read_text("account-a", project_id, "src/new.py")["content"] == "old content"
+    with pytest.raises(FileNotFoundError):
+        store.read_text("account-a", project_id, "src/old.py")
+    with pytest.raises(FileExistsError):
+        store.rename_file("account-a", project_id, "src/new.py", "src/current.py")
+    assert store.read_text("account-a", project_id, "src/current.py")["content"] == "keep this"
+
+
+def test_workspace_deletes_only_regular_files(tmp_path):
+    store = ProjectWorkspaceStore(tmp_path / "workspaces")
+    project_id = "77777777-7777-4777-8777-777777777777"
+    store.initialize("account-a", project_id)
+    store.write_text("account-a", project_id, "notes.txt", "remove me")
+
+    assert store.delete_file("account-a", project_id, "notes.txt") == {
+        "path": "notes.txt",
+        "deleted": True,
+    }
+    with pytest.raises(FileNotFoundError):
+        store.read_text("account-a", project_id, "notes.txt")
+    with pytest.raises(FileNotFoundError):
+        store.delete_file("account-a", project_id, "missing.txt")
+
+
+def test_workspace_rename_and_delete_reject_path_traversal(tmp_path):
+    store = ProjectWorkspaceStore(tmp_path / "workspaces")
+    project_id = "88888888-8888-4888-8888-888888888888"
+    store.initialize("account-a", project_id)
+    store.write_text("account-a", project_id, "safe.txt", "content")
+
+    with pytest.raises(ProjectWorkspaceError):
+        store.rename_file("account-a", project_id, "safe.txt", "../outside.txt")
+    with pytest.raises(ProjectWorkspaceError):
+        store.delete_file("account-a", project_id, "../safe.txt")
