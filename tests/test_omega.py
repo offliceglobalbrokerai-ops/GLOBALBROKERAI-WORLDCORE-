@@ -540,3 +540,56 @@ def test_workflow_store_mutations_require_matching_tenant(tmp_path):
     updated = store.get("workflow-tenant-a", tenant_id="tenant-a")
     assert updated["status"] == "running"
     assert updated["steps"][0]["state"] == "running"
+
+
+def test_omega_context_agent_reviews_are_tenant_isolated(tmp_path):
+    from worldcore.omega_context import OmegaContextStore
+
+    store = OmegaContextStore(tmp_path / "omega-context-reviews.sqlite3")
+    store.record_agent_review(
+        "shared-task-id", "agent-1", "accepted",
+        reviewer="user-a", tenant_id="tenant-a",
+    )
+    store.record_agent_review(
+        "shared-task-id", "agent-1", "rejected",
+        reviewer="user-b", tenant_id="tenant-b",
+    )
+
+    tenant_a = store.list_agent_reviews("shared-task-id", tenant_id="tenant-a")
+    tenant_b = store.list_agent_reviews("shared-task-id", tenant_id="tenant-b")
+    assert len(tenant_a) == 1
+    assert tenant_a[0]["reviewer"] == "user-a"
+    assert tenant_a[0]["tenant_id"] == "tenant-a"
+    assert len(tenant_b) == 1
+    assert tenant_b[0]["reviewer"] == "user-b"
+    assert tenant_b[0]["tenant_id"] == "tenant-b"
+    assert store.list_agent_reviews("shared-task-id", tenant_id="tenant-c") == []
+
+
+def test_omega_context_review_migration_keeps_legacy_records_in_system_tenant(tmp_path):
+    import sqlite3
+    from worldcore.omega_context import OmegaContextStore
+
+    database = tmp_path / "omega-context-legacy.sqlite3"
+    with sqlite3.connect(database) as db:
+        db.execute(
+            """CREATE TABLE omega_agent_reviews (
+                review_id TEXT PRIMARY KEY,
+                task_id TEXT NOT NULL,
+                agent_id TEXT NOT NULL,
+                outcome TEXT NOT NULL CHECK(outcome IN ('accepted','rejected','needs_revision','pending')),
+                findings TEXT NOT NULL,
+                evidence TEXT NOT NULL,
+                reviewer TEXT NOT NULL,
+                created_at TEXT NOT NULL
+            )"""
+        )
+        db.execute(
+            "INSERT INTO omega_agent_reviews VALUES (?,?,?,?,?,?,?,?)",
+            ("legacy-review", "legacy-task", "agent-1", "accepted",
+             "legacy", "[]", "legacy-reviewer", "2026-01-01T00:00:00+00:00"),
+        )
+
+    store = OmegaContextStore(database)
+    assert store.list_agent_reviews("legacy-task", tenant_id="system")[0]["review_id"] == "legacy-review"
+    assert store.list_agent_reviews("legacy-task", tenant_id="tenant-a") == []
