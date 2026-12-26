@@ -22,6 +22,22 @@ function highlightEditorSource(source: string): string {
   }).join("");
 }
 
+function getLocalEditorSuggestions(language: string, prefix: string): string[] {
+  const common = ["return", "const", "let", "function", "if", "else", "for", "while", "class", "try", "catch", "async", "await"];
+  const byLanguage: Record<string, string[]> = {
+    Python: ["def", "class", "return", "if", "elif", "else", "for", "while", "import", "from", "as", "try", "except", "finally", "with", "async", "await", "yield", "lambda", "self", "print", "True", "False", "None"],
+    JavaScript: [...common, "var", "new", "this", "import", "export", "default", "throw", "typeof", "console", "Promise", "map", "filter", "reduce"],
+    TypeScript: [...common, "interface", "type", "enum", "implements", "public", "private", "readonly", "unknown", "string", "number", "boolean", "import", "export", "default", "console", "Promise"],
+    "React JSX": [...common, "useState", "useEffect", "useMemo", "useCallback", "useRef", "props", "return", "className"],
+    "React TSX": [...common, "interface", "type", "useState", "useEffect", "useMemo", "useCallback", "useRef", "props", "className"],
+    CSS: ["display", "flex", "grid", "position", "relative", "absolute", "fixed", "width", "height", "margin", "padding", "color", "background", "border", "align-items", "justify-content"],
+    HTML: ["div", "main", "section", "header", "footer", "nav", "button", "input", "label", "form", "article", "aside", "script", "style"]
+  };
+  const choices = byLanguage[language] ?? common;
+  const normalized = prefix.toLowerCase();
+  return [...new Set(choices)].filter((item) => item.toLowerCase().startsWith(normalized) && item !== prefix).slice(0, 6);
+}
+
 export default function ProjectBuilderPanel() {
   const [account, setAccount] = useState<AccountUser | null>(null);
   const [authMode, setAuthMode] = useState<"login" | "register">("login");
@@ -48,7 +64,7 @@ export default function ProjectBuilderPanel() {
   const [historyLoading, setHistoryLoading] = useState(false);
   const [restoringVersion, setRestoringVersion] = useState("");
   const [editorSearch, setEditorSearch] = useState("");
-  const [editorScrollTop, setEditorScrollTop] = useState(0);\n  const [editorScrollLeft, setEditorScrollLeft] = useState(0);
+  const [editorScrollTop, setEditorScrollTop] = useState(0);\n  const [editorScrollLeft, setEditorScrollLeft] = useState(0);\n  const [editorCursor, setEditorCursor] = useState(0);
   const editorRef = useRef<HTMLTextAreaElement>(null);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -70,6 +86,10 @@ export default function ProjectBuilderPanel() {
   const editorSearchCount = editorSearch
     ? fileContent.toLocaleLowerCase().split(editorSearch.toLocaleLowerCase()).length - 1
     : 0;
+  const editorSuggestionPrefix = fileContent.slice(0, editorCursor).match(/[A-Za-z_$][\\w$]*$/)?.[0] ?? "";
+  const editorSuggestions = editorSuggestionPrefix.length >= 2
+    ? getLocalEditorSuggestions(editorLanguage, editorSuggestionPrefix)
+    : [];
 
   function formatJsonFile() {
     try {
@@ -94,8 +114,29 @@ export default function ProjectBuilderPanel() {
     editor.setSelectionRange(match, match + editorSearch.length);
   }
 
+  function applyEditorSuggestion(suggestion: string) {
+    const editor = editorRef.current;
+    const cursor = editor?.selectionStart ?? editorCursor;
+    const prefix = fileContent.slice(0, cursor).match(/[A-Za-z_$][\\w$]*$/)?.[0] ?? "";
+    if (!prefix) return;
+    const start = cursor - prefix.length;
+    const next = fileContent.slice(0, start) + suggestion + fileContent.slice(cursor);
+    const nextCursor = start + suggestion.length;
+    setFileContent(next);
+    setEditorCursor(nextCursor);
+    requestAnimationFrame(() => {
+      editorRef.current?.focus();
+      editorRef.current?.setSelectionRange(nextCursor, nextCursor);
+    });
+  }
+
   function handleEditorKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
     const editor = event.currentTarget;
+    if (event.key === "Tab" && editorSuggestions.length > 0) {
+      event.preventDefault();
+      applyEditorSuggestion(editorSuggestions[0]);
+      return;
+    }
     if (event.key === "Tab") {
       event.preventDefault();
       const start = editor.selectionStart;
@@ -477,9 +518,17 @@ export default function ProjectBuilderPanel() {
                     </div>
                     <div style={{ position: "relative", minWidth: 0, minHeight: 0, overflow: "hidden" }}>
                       <pre aria-hidden="true" style={{ position: "absolute", inset: 0, margin: 0, padding: 10, overflow: "visible", width: "max-content", minWidth: "100%", color: "#e8edf5", font: "11px/1.55 ui-monospace, SFMono-Regular, Consolas, monospace", whiteSpace: "pre", tabSize: 2, pointerEvents: "none", transform: `translate(-${editorScrollLeft}px, -${editorScrollTop}px)` }}>{fileContent ? <span dangerouslySetInnerHTML={{ __html: highlightEditorSource(fileContent) }} /> : <span style={{ color: "#718194" }}>Write UTF-8 source or text here…</span>}</pre>
-                      <textarea ref={editorRef} value={fileContent} onChange={(event) => setFileContent(event.target.value)} onKeyDown={handleEditorKeyDown} onScroll={(event) => { setEditorScrollTop(event.currentTarget.scrollTop); setEditorScrollLeft(event.currentTarget.scrollLeft); }} rows={18} maxLength={1_000_000} spellCheck={false} wrap="off" aria-label="Source code editor" placeholder="" style={{ position: "absolute", inset: 0, width: "100%", height: "100%", color: "transparent", WebkitTextFillColor: "transparent", caretColor: "#f4f7fb", background: "transparent", zIndex: 1 }} />
+                      <textarea ref={editorRef} value={fileContent} onChange={(event) => { setFileContent(event.currentTarget.value); setEditorCursor(event.currentTarget.selectionStart); }} onKeyDown={handleEditorKeyDown} onKeyUp={(event) => setEditorCursor(event.currentTarget.selectionStart)} onClick={(event) => setEditorCursor(event.currentTarget.selectionStart)} onScroll={(event) => { setEditorScrollTop(event.currentTarget.scrollTop); setEditorScrollLeft(event.currentTarget.scrollLeft); }} rows={18} maxLength={1_000_000} spellCheck={false} wrap="off" aria-label="Source code editor" placeholder="" style={{ position: "absolute", inset: 0, width: "100%", height: "100%", color: "transparent", WebkitTextFillColor: "transparent", caretColor: "#f4f7fb", background: "transparent", zIndex: 1 }} />
                     </div>
                   </div>
+                  {editorSuggestions.length > 0 && (
+                    <div className="ide-editor-suggestions" role="group" aria-label="Local code completion suggestions">
+                      <span>Local suggestions · Tab accepts</span>
+                      {editorSuggestions.map((suggestion) => (
+                        <button key={suggestion} type="button" className="secondary" onMouseDown={(event) => event.preventDefault()} onClick={() => applyEditorSuggestion(suggestion)}>{suggestion}</button>
+                      ))}
+                    </div>
+                  )}
                   {activeFilePath && !renaming && (
                     <div className="ide-file-history">
                       <div className="ide-file-history-heading">
