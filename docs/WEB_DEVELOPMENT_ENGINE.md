@@ -58,7 +58,7 @@ Run from the repository root in the target Termux environment:
 
 ```bash
 python -m pytest -q tests/test_web_development.py tests/test_web_development_integration.py tests/test_ide_projects.py
-python -m ruff check worldcore/web_development.py worldcore/web_development_integration.py worldcore/project_store.py worldcore/app.py tests/test_web_development.py tests/test_web_development_integration.py tests/test_ide_projects.py
+python -m ruff check worldcore/web_development.py worldcore/web_development_integration.py worldcore/project_store.py worldcore/project_workspace.py worldcore/app.py tests/test_web_development.py tests/test_web_development_integration.py tests/test_ide_projects.py tests/test_ide_project_workspace.py
 ```
 
 These commands are required local validation, not a claim that the tests have already passed. Keep the stacked pull request in Draft until PR #84 and its upstream dependencies are reviewed, these checks pass locally, and the integration is independently reviewed.
@@ -75,11 +75,16 @@ The local IDE now exposes a metadata-only project registry:
 - `GET /projects`: list projects in the authenticated account's private workspace.
 - `POST /projects`: create a project record with name, description, language and framework in the authenticated account's workspace.
 - `GET /projects/{project_id}`: read one project record only when it belongs to the authenticated account.
+- `POST /projects/{project_id}/workspace`: explicitly initialize the account-isolated project directory.
+- `GET /projects/{project_id}/files`: list up to 500 relative file paths and sizes.
+- `GET /projects/{project_id}/files/content?path=...`: read one UTF-8 text file.
+- `PUT /projects/{project_id}/files/content`: create or replace one UTF-8 text file.
 - All project routes require a valid account bearer session; project ownership is derived from the authenticated user ID, never from a caller-supplied workspace ID.
 - WORLDCORE IDE includes account registration/sign-in and keeps the account token in session-scoped browser storage; it sends that token only to account-session and project endpoints.
 - `worldcore/project_store.py`: SQLite-backed registry with case-insensitive unique names per workspace.
-- `frontend/src/ProjectBuilderPanel.tsx`: project creation form, project list and metadata detail view.
+- `worldcore/project_workspace.py`: account-hashed workspace roots, relative-path validation, symlink rejection, bounded file listing and UTF-8 text read/write.
+- `frontend/src/ProjectBuilderPanel.tsx`: account sign-in, project creation, private project list, file explorer and text editor.
 
-Project creation does not create project directories, write source files, install dependencies, invoke compilers, start services or execute code. Unauthenticated requests are rejected and one account cannot list or open another account's project records. Records are stored in the same local SQLite database configured for WORLDCORE. Workspace identifiers are isolated at the store and API layers. Authenticated ownership is enforced for project endpoints. Controlled file-system workspaces remain future work.
+Project creation stores metadata only. A separate explicit workspace-initialization action creates the project directory. File operations accept relative paths only, reject traversal and symlinks, list at most 500 files, and limit individual UTF-8 text files to 1 MB. Unauthenticated requests are rejected and one account cannot list or open another account's project records. No dependencies are installed, compilers invoked, services started or project code executed. Records are stored in the same local SQLite database configured for WORLDCORE. Workspace identifiers are isolated at the store and API layers. Authenticated ownership is enforced for project endpoints. Controlled file-system workspaces remain future work.
 
 Focused regression coverage is in `tests/test_ide_projects.py`. Run it with `pytest tests/test_ide_projects.py` from the repository root.
