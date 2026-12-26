@@ -269,3 +269,50 @@ def test_project_file_rename_delete_api_is_authenticated_and_conflict_safe(tmp_p
     )
     assert deleted.status_code == 200
     assert deleted.json()["deleted"] is True
+
+
+
+def test_workspace_keeps_file_revisions_and_restores_previous_content(tmp_path):
+    store = ProjectWorkspaceStore(tmp_path / "workspaces")
+    project_id = "99999999-9999-4999-8999-999999999999"
+    store.initialize("account-a", project_id)
+    store.write_text("account-a", project_id, "src/app.py", "version one")
+    store.write_text("account-a", project_id, "src/app.py", "version two")
+
+    history = store.list_versions("account-a", project_id, "src/app.py")
+    assert len(history["versions"]) == 1
+    saved_version = history["versions"][0]
+    assert saved_version["path"] == "src/app.py"
+
+    restored = store.restore_version(
+        "account-a", project_id, "src/app.py", saved_version["version_id"]
+    )
+    assert restored["restored"] is True
+    assert store.read_text("account-a", project_id, "src/app.py")["content"] == "version one"
+    assert len(store.list_versions("account-a", project_id, "src/app.py")["versions"]) == 2
+
+
+def test_workspace_file_history_isolated_between_accounts(tmp_path):
+    store = ProjectWorkspaceStore(tmp_path / "workspaces")
+    project_id = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+    store.initialize("account-a", project_id)
+    store.initialize("account-b", project_id)
+    store.write_text("account-a", project_id, "private.txt", "first")
+    store.write_text("account-a", project_id, "private.txt", "second")
+
+    assert store.list_versions("account-b", project_id, "private.txt")["versions"] == []
+    with pytest.raises(FileNotFoundError):
+        store.restore_version(
+            "account-b", project_id, "private.txt",
+            store.list_versions("account-a", project_id, "private.txt")["versions"][0]["version_id"],
+        )
+
+
+def test_workspace_history_rejects_invalid_version_and_path_traversal(tmp_path):
+    store = ProjectWorkspaceStore(tmp_path / "workspaces")
+    project_id = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+    store.initialize("account-a", project_id)
+    with pytest.raises(ProjectWorkspaceError):
+        store.list_versions("account-a", project_id, "../outside.txt")
+    with pytest.raises(ProjectWorkspaceError):
+        store.restore_version("account-a", project_id, "safe.txt", "not-a-uuid")
