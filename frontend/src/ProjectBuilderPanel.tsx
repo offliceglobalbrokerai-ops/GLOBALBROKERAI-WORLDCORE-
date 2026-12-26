@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { api, setAccountToken, type AccountUser, type IDEProject, type IDEProjectFile, type IDEProjectFileVersion } from "./api";
 
 export default function ProjectBuilderPanel() {
@@ -26,11 +26,64 @@ export default function ProjectBuilderPanel() {
   const [fileVersions, setFileVersions] = useState<IDEProjectFileVersion[]>([]);
   const [historyLoading, setHistoryLoading] = useState(false);
   const [restoringVersion, setRestoringVersion] = useState("");
+  const [editorSearch, setEditorSearch] = useState("");
+  const [editorScrollTop, setEditorScrollTop] = useState(0);
+  const editorRef = useRef<HTMLTextAreaElement>(null);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
   const selected = projects.find((project) => project.project_id === selectedId) ?? null;
+
+  const editorLineCount = Math.max(1, fileContent.split("\n").length);
+  const editorLanguage = (() => {
+    const extension = activeFilePath.split(".").pop()?.toLowerCase() ?? "";
+    const languages: Record<string, string> = {
+      py: "Python", js: "JavaScript", jsx: "React JSX", ts: "TypeScript",
+      tsx: "React TSX", html: "HTML", htm: "HTML", css: "CSS",
+      json: "JSON", md: "Markdown", sh: "Shell", yml: "YAML", yaml: "YAML",
+      xml: "XML", sql: "SQL", java: "Java", php: "PHP", rs: "Rust", go: "Go"
+    };
+    return languages[extension] ?? "Plain text";
+  })();
+  const editorSearchCount = editorSearch
+    ? fileContent.split(editorSearch).length - 1
+    : 0;
+
+  function findEditorMatch(direction: 1 | -1) {
+    const editor = editorRef.current;
+    if (!editor || !editorSearch) return;
+    const source = fileContent.toLocaleLowerCase();
+    const needle = editorSearch.toLocaleLowerCase();
+    const start = direction > 0 ? editor.selectionEnd : Math.max(0, editor.selectionStart - 1);
+    let match = direction > 0 ? source.indexOf(needle, start) : source.lastIndexOf(needle, start);
+    if (match < 0) match = direction > 0 ? source.indexOf(needle) : source.lastIndexOf(needle);
+    if (match < 0) return;
+    editor.focus();
+    editor.setSelectionRange(match, match + editorSearch.length);
+  }
+
+  function handleEditorKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
+    const editor = event.currentTarget;
+    if (event.key === "Tab") {
+      event.preventDefault();
+      const start = editor.selectionStart;
+      const end = editor.selectionEnd;
+      const next = fileContent.slice(0, start) + "  " + fileContent.slice(end);
+      setFileContent(next);
+      requestAnimationFrame(() => editor.setSelectionRange(start + 2, start + 2));
+      return;
+    }
+    if (event.key === "Enter") {
+      const start = editor.selectionStart;
+      const lineStart = fileContent.lastIndexOf("\n", start - 1) + 1;
+      const indent = fileContent.slice(lineStart, start).match(/^\s*/)?.[0] ?? "";
+      const insertion = "\n" + indent;
+      event.preventDefault();
+      setFileContent(fileContent.slice(0, start) + insertion + fileContent.slice(editor.selectionEnd));
+      requestAnimationFrame(() => editor.setSelectionRange(start + insertion.length, start + insertion.length));
+    }
+  }
 
   async function refresh() {
     setError("");
@@ -377,7 +430,19 @@ export default function ProjectBuilderPanel() {
                 <div className="ide-editor">
                   <label>Relative file path<input value={activeFilePath} onChange={(event) => setActiveFilePath(event.target.value)} maxLength={512} placeholder="src/main.py" /></label>
                   {renaming && <label>New file path<input value={renamePath} onChange={(event) => setRenamePath(event.target.value)} maxLength={512} placeholder="src/renamed.py" /></label>}
-                  <textarea value={fileContent} onChange={(event) => setFileContent(event.target.value)} rows={18} maxLength={1_000_000} spellCheck={false} placeholder="Write UTF-8 source or text here…" />
+                  <div className="ide-editor-toolbar">
+                    <span className="ide-editor-language">{editorLanguage}</span>
+                    <label className="ide-editor-search"><span>Find</span><input aria-label="Find in file" value={editorSearch} onChange={(event) => setEditorSearch(event.target.value)} placeholder="Search in current file" /></label>
+                    <span className="ide-editor-match-count">{editorSearchCount} matches</span>
+                    <button type="button" className="secondary" onClick={() => findEditorMatch(-1)} disabled={!editorSearchCount}>Previous</button>
+                    <button type="button" className="secondary" onClick={() => findEditorMatch(1)} disabled={!editorSearchCount}>Next</button>
+                  </div>
+                  <div className="ide-code-editor">
+                    <div className="ide-line-numbers" aria-hidden="true" style={{ transform: `translateY(-${editorScrollTop}px)` }}>
+                      {Array.from({ length: editorLineCount }, (_, index) => <span key={index}>{index + 1}</span>)}
+                    </div>
+                    <textarea ref={editorRef} value={fileContent} onChange={(event) => setFileContent(event.target.value)} onKeyDown={handleEditorKeyDown} onScroll={(event) => setEditorScrollTop(event.currentTarget.scrollTop)} rows={18} maxLength={1_000_000} spellCheck={false} wrap="off" aria-label="Source code editor" placeholder="Write UTF-8 source or text here…" />
+                  </div>
                   {activeFilePath && !renaming && (
                     <div className="ide-file-history">
                       <div className="ide-file-history-heading">
