@@ -33,7 +33,16 @@ def test_workspace_initializes_and_round_trips_utf8_text(tmp_path):
 
 @pytest.mark.parametrize(
     "path",
-    ["../outside.txt", "/etc/passwd", "src/../escape", ".", "src//main.py", "src\\\\main.py", ".git/config", "C:/outside.txt"],
+    [
+        "../outside.txt",
+        "/etc/passwd",
+        "src/../escape",
+        ".",
+        "src//main.py",
+        "src\\\\main.py",
+        ".git/config",
+        "C:/outside.txt",
+    ],
 )
 def test_workspace_rejects_unsafe_paths(tmp_path, path):
     store = ProjectWorkspaceStore(tmp_path / "workspaces")
@@ -107,7 +116,8 @@ def test_project_workspace_api_requires_ownership_and_supports_text_files(tmp_pa
     assert owner.get(
         f"/projects/{project_id}/files/content", params={"path": "src/app.py"}
     ).json()["content"] == 'print("hello")\n'
-    assert owner.get(f"/projects/{project_id}/files").json()["files"][0]["path"] == "src/app.py"
+    listed = owner.get(f"/projects/{project_id}/files")
+    assert listed.json()["files"][0]["path"] == "src/app.py"
 
     assert other.get(f"/projects/{project_id}/files").status_code == 404
     assert other.post(f"/projects/{project_id}/workspace").status_code == 404
@@ -116,7 +126,9 @@ def test_project_workspace_api_requires_ownership_and_supports_text_files(tmp_pa
 def test_project_workspace_api_rejects_traversal_and_unauthenticated_access(tmp_path, monkeypatch):
     monkeypatch.delenv("WORLDCORE_API_TOKEN", raising=False)
     monkeypatch.delenv("WORLDCORE_READ_TOKEN", raising=False)
-    client = _authenticated_client(tmp_path / "workspace-api.sqlite3", "workspace-api@example.test")
+    client = _authenticated_client(
+        tmp_path / "workspace-api.sqlite3", "workspace-api@example.test"
+    )
     created = client.post(
         "/projects", json={"name": "Path checks", "language": "Python"}
     )
