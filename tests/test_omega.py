@@ -485,3 +485,58 @@ def test_omega_workflow_dispatch_keeps_agent_tasks_in_workflow_tenant(tmp_path):
             )
 
     asyncio.run(scenario())
+
+
+
+def test_workflow_store_mutations_require_matching_tenant(tmp_path):
+    from worldcore.omega_coordination import OmegaWorkflowStore
+
+    store = OmegaWorkflowStore(tmp_path / "workflow-tenant.sqlite3")
+    store.create(
+        {
+            "workflow_id": "workflow-tenant-a",
+            "tenant_id": "tenant-a",
+            "objective": "tenant scoped workflow",
+            "domain": "general",
+            "risk_level": "low",
+            "status": "queued",
+            "approval_required": False,
+            "plan": {},
+        },
+        [
+            {
+                "step_id": "step-1",
+                "sequence": 0,
+                "title": "First step",
+                "agent_id": "agent-1",
+                "purpose": "test",
+                "depends_on": [],
+                "contract": {},
+                "state": "ready",
+                "max_attempts": 3,
+            }
+        ],
+    )
+
+    with pytest.raises(KeyError, match="Workflow not found"):
+        store.set_workflow(
+            "workflow-tenant-a", "cancelled", tenant_id="tenant-b"
+        )
+    with pytest.raises(KeyError, match="Workflow step not found"):
+        store.set_step(
+            "workflow-tenant-a", "step-1", "cancelled", tenant_id="tenant-b"
+        )
+
+    unchanged = store.get("workflow-tenant-a", tenant_id="tenant-a")
+    assert unchanged["status"] == "queued"
+    assert unchanged["steps"][0]["state"] == "ready"
+
+    store.set_workflow(
+        "workflow-tenant-a", "running", tenant_id="tenant-a"
+    )
+    store.set_step(
+        "workflow-tenant-a", "step-1", "running", tenant_id="tenant-a"
+    )
+    updated = store.get("workflow-tenant-a", tenant_id="tenant-a")
+    assert updated["status"] == "running"
+    assert updated["steps"][0]["state"] == "running"
