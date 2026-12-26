@@ -70,7 +70,11 @@ class ProjectWorkspaceStore:
     def _relative_path(path: str) -> PurePosixPath:
         if not isinstance(path, str) or not path or len(path) > 512:
             raise ProjectWorkspaceError("A relative file path is required")
-        if "\x00" in path or "\\" in path:
+        if (
+            "\x00" in path
+            or "\\" in path
+            or (len(path) > 1 and path[0].isalpha() and path[1] == ":")
+        ):
             raise ProjectWorkspaceError("Invalid file path")
         raw_parts = path.split("/")
         if any(part in {"", ".", "..", ".git"} for part in raw_parts):
