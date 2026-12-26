@@ -121,3 +121,18 @@ A new isolated integration lane was created after reviewing PR #59 and #67:
 **Important review caveat:** This is a file-level reconstruction of PR #67's resulting file contents, not a commit-preserving cherry-pick. Review the complete 22-file diff for unintended changes. The lane still inherits the OMEGA foundation from PR #59; it is isolated from downstream OMEGA #68–70, but it is not an independent deployable product yet.
 
 **Validation:** No pytest, Ruff, frontend build, tenant-isolation or security test was executed on PR #79. The included test files are authored tests only. PR #79 remains Draft and must not be merged until local validation and review pass.
+
+## Isolated OMEGA 002–004 reconstruction — 2026-12-26
+
+A second clean OMEGA lane was created from the same PR #59 foundation commit `12013a9888d6978fb2801d4fbd9d13198d91c083`:
+
+- Branch: `integration/omega-functions-002-004-20261226`.
+- PR #80: [OMEGA 002–004 — isolated Decision, Governance and Execution centers](https://github.com/offliceglobalbrokerai-ops/GLOBALBROKERAI-WORLDCORE-/pull/80).
+- Included only 13 OMEGA-owned files: native Decision Center 002 runtime and catalog, Governance 003, Execution 004, evidence inventory correction, documentation and tests.
+- No AI Orchestrator runtime files, AI bridge tests, or PR #67 tenant/autorepair changes were copied into this lane.
+- The new native OMEGA Decision Center methods require explicit tenant and case scope. Cross-domain integration is left to a separate versioned contract/adapter.
+- Evidence inventory now supports 2,000 records and validates 1,300 OMEGA registry subfunctions; a regression test was added.
+
+PR #80 remains Draft. GitHub initially reported mergeable=true, but a subsequent PR update returned mergeable=false. Treat it as **not mergeable** until GitHub's mergeability status is refreshed and the full diff is reviewed. Pytest, Ruff, frontend build and security checks have not been executed. The test changes are authored only.
+
+No source branch was deleted or rewritten, no PR was merged, and no GitHub Actions were used.
