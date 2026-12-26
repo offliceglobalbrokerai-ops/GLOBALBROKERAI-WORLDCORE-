@@ -25,6 +25,7 @@ def test_workspace_initializes_and_round_trips_utf8_text(tmp_path):
     listing = store.list_files("account-a", "11111111-1111-4111-8111-111111111111")
 
     assert saved["saved"] is True
+    assert store.initialize("account-a", "11111111-1111-4111-8111-111111111111")["file_count"] == 1
     assert loaded["content"] == 'print("Ahoj světe")\n'
     assert listing["files"] == [{"path": "src/main.py", "size": len(loaded["content"].encode())}]
     assert str(tmp_path) not in str(listing)
