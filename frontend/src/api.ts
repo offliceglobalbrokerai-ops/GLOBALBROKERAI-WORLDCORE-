@@ -169,6 +169,18 @@ export type WebDevelopmentSnapshot = {
   safety: { installs_packages: boolean; downloads_runtimes: boolean; executes_compilers: boolean; executes_user_code: boolean; starts_database_services: boolean; exposes_absolute_paths: boolean; automatic_provider_fallback: boolean; kernel_execution_capability_granted: boolean; external_dispatch_enabled: boolean };
 };
 
+export type IDEProject = {
+  project_id: string;
+  workspace_id: string;
+  name: string;
+  description: string;
+  language: string;
+  framework: string;
+  status: "planned" | "active" | "archived";
+  created_at: string;
+  updated_at: string;
+};
+
 const baseUrl = (import.meta.env.VITE_API_BASE_URL ?? "").replace(/\/$/, "");
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
@@ -220,6 +232,9 @@ export const api = {
   entitlements: () => request<EntitlementCatalogue>("/entitlements"),
   languageEcosystem: () => request<any>("/language-ecosystem/status"),
   webDevelopment: () => request<WebDevelopmentSnapshot>("/web-development/catalogue"),
+  projects: () => request<{ projects: IDEProject[] }>("/projects"),
+  createProject: (payload: { name: string; description: string; language: string; framework: string }) => request<IDEProject>("/projects", { method: "POST", body: JSON.stringify(payload) }),
+  project: (projectId: string) => request<IDEProject>(`/projects/${encodeURIComponent(projectId)}`),
   providers: () => request<{ providers: string[] }>("/ai/providers"),
   tasks: () => request<{ tasks: Task[] }>("/tasks?limit=100"),
   modules: () => request<{ modules: Array<{ module_id: string; version: string; state: string }> }>("/kernel/modules"),
