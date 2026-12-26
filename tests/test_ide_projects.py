@@ -83,6 +83,8 @@ def test_ide_project_api_rejects_duplicate_and_unknown_project(tmp_path):
     assert client.post("/projects", json=payload).status_code == 201
     duplicate = client.post("/projects", json=payload)
     assert duplicate.status_code == 409
+    invalid = client.post("/projects", json={"name": " ", "language": "Python"})
+    assert invalid.status_code == 422
     missing = client.get("/projects/not-a-project")
     assert missing.status_code == 404
 
