@@ -451,6 +451,8 @@ def create_app(
         "tenant_access": application.state.tenant_access,
         "commerce_accounts": application.state.commerce_account_store,
         "task_store": application.state.task_store,
+        "project_store": application.state.project_store,
+        "project_workspace": application.state.project_workspace,
         "task_worker": application.state.task_worker,
         "pico_store": application.state.pico_store,
         "intelligence_store": application.state.intelligence_store,
