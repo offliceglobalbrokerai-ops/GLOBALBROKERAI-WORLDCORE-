@@ -22,6 +22,7 @@ from worldcore.entitlements import feature_catalogue, trusted_premium_grants
 from worldcore.intelligence import IntelligenceStore
 from worldcore.intelligence_io import IntelligenceIO
 from worldcore.kernel import Kernel, ModuleState
+from worldcore.language_ecosystem_integration import LanguageEcosystemIntegration
 from worldcore.omega import OmegaControlPlane
 from worldcore.pico import MetricSeries, analyze_series
 from worldcore.pico.store import PicoStore
@@ -67,7 +68,7 @@ class OmegaDecisionRequest(BaseModel):
     subject: str = Field(min_length=1, max_length=300)
     decision: str = Field(min_length=1, max_length=2000)
     rationale: str = Field(default="", max_length=4000)
-    evidence: list[dict[str, object]] = Field(default_factory=list, max_length=50)
+    evidence: list[dict[str, object]] = Field(default_factory=list, max_items=50)
     actor: str = Field(default="operator", min_length=1, max_length=128)
 
 
@@ -79,7 +80,7 @@ class OmegaDecisionOption(BaseModel):
     reversibility: int = Field(ge=1, le=5)
     risk: int = Field(ge=1, le=5)
     cost: float = Field(default=0, ge=0)
-    evidence_refs: list[str] = Field(default_factory=list, max_length=30)
+    evidence_refs: list[str] = Field(default_factory=list, max_items=30)
     external_effect: bool = False
 
 
@@ -95,12 +96,12 @@ class OmegaTaskPriorityItem(BaseModel):
 
 
 class OmegaTaskPrioritizeRequest(BaseModel):
-    tasks: list[OmegaTaskPriorityItem] = Field(min_length=1, max_length=100)
+    tasks: list[OmegaTaskPriorityItem] = Field(min_items=1, max_items=100)
 
 
 class OmegaDecisionEvaluateRequest(BaseModel):
     subject: str = Field(min_length=1, max_length=300)
-    options: list[OmegaDecisionOption] = Field(min_length=2, max_length=10)
+    options: list[OmegaDecisionOption] = Field(min_items=2, max_items=10)
     budget: float | None = Field(default=None, ge=0)
     actor: str = Field(default="operator", min_length=1, max_length=128)
 
@@ -115,7 +116,7 @@ class OmegaModuleRelationRequest(BaseModel):
 class OmegaAgentReviewRequest(BaseModel):
     outcome: str = Field(pattern="^(accepted|rejected|needs_revision|pending)$")
     findings: str = Field(default="", max_length=5000)
-    evidence: list[dict[str, object]] = Field(default_factory=list, max_length=50)
+    evidence: list[dict[str, object]] = Field(default_factory=list, max_items=50)
     reviewer: str = Field(default="operator", min_length=1, max_length=128)
 
 
@@ -186,7 +187,7 @@ class PluginCreate(BaseModel):
     plugin_id: str = Field(min_length=1, max_length=100)
     version: str = Field(min_length=1, max_length=100)
     description: str = Field(default="", max_length=500)
-    permissions: list[str] = Field(default_factory=list, max_length=50)
+    permissions: list[str] = Field(default_factory=list, max_items=50)
 
 
 class PluginPermission(BaseModel):
@@ -201,7 +202,7 @@ class TenantPluginPackageInstall(BaseModel):
 class PicoAnalyzeRequest(BaseModel):
     metric_id: str = Field(min_length=1, max_length=200)
     source: str = Field(min_length=1, max_length=200)
-    values: list[float] = Field(min_length=1, max_length=10_000)
+    values: list[float] = Field(min_items=1, max_items=10_000)
 
 
 class IntelligenceCSVImport(BaseModel):
@@ -228,7 +229,7 @@ class IntelligenceAgentCreate(BaseModel):
     agent_id: str = Field(min_length=1, max_length=100)
     name: str = Field(min_length=1, max_length=200)
     purpose: str = Field(default="", max_length=2000)
-    capabilities: list[str] = Field(default_factory=list, max_length=50)
+    capabilities: list[str] = Field(default_factory=list, max_items=50)
 
 
 class ApprovalCreate(BaseModel):
@@ -252,7 +253,7 @@ class IntelligenceEventCreate(BaseModel):
 class KernelModuleCreate(BaseModel):
     module_id: str = Field(min_length=1, max_length=100)
     version: str = Field(min_length=1, max_length=100)
-    dependencies: list[str] = Field(default_factory=list, max_length=50)
+    dependencies: list[str] = Field(default_factory=list, max_items=50)
 
 
 class KernelCapabilityRequest(BaseModel):
@@ -309,7 +310,7 @@ def create_app(
 
     @application.middleware("http")
     async def enforce_api_token(request: Request, call_next):
-        if (admin_token or read_token) and request.url.path != "/health" and request.url.path != "/organizations" and not request.url.path.startswith(("/auth/", "/organizations/", "/commerce/", "/jurisdiction/")):
+        if (admin_token or read_token) and request.url.path != "/health" and request.url.path != "/organizations" and request.url.path != "/language-ecosystem/status" and not request.url.path.startswith(("/auth/", "/organizations/", "/commerce/", "/jurisdiction/")):
             supplied = request.headers.get("authorization", "")
             admin_match = bool(admin_token) and hmac.compare_digest(
                 supplied, f"Bearer {admin_token}"
@@ -417,6 +418,8 @@ def create_app(
         application.state.plugin_process_supervisor,
     )
 
+    application.state.language_ecosystem = LanguageEcosystemIntegration(orchestrator, omega, kernel)
+
     omega.bind_services({
         "authentication": application.state.auth_service,
         "authentication_rate_limit": application.state.auth_rate_limiter,
@@ -433,6 +436,7 @@ def create_app(
         "intelligence_store": application.state.intelligence_store,
         "intelligence_io": application.state.intelligence_io,
         "ai_orchestrator": application.state.ai_orchestrator,
+        "language_ecosystem": application.state.language_ecosystem,
         "kernel": kernel,
         "plugin_engine": application.state.plugin_engine,
         "tenant_plugin_store": application.state.tenant_plugin_store,
@@ -450,6 +454,11 @@ def create_app(
     def health() -> dict[str, str]:
         """Return process health without contacting external services."""
         return {"status": "ok", "service": "worldcore"}
+
+    @application.get("/language-ecosystem/status", tags=["development"])
+    def language_ecosystem_status() -> dict[str, object]:
+        """Expose the read-only catalogue and local toolchain status to WORLDCORE IDE."""
+        return application.state.language_ecosystem.snapshot()
 
     @application.get("/kernel/health", tags=["kernel"])
     def kernel_health() -> dict[str, object]:

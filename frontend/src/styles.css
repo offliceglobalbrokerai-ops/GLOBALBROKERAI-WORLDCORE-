@@ -33,3 +33,22 @@
 .omega-completion-summary strong{font-size:16px;color:#e8f2fc}.omega-completion-summary small{font-size:10px;color:#91a3b6}
 .omega-panel .subheading{scroll-margin-top:18px}
 @media(min-width:760px){.omega-section-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.omega-completion-summary{grid-template-columns:repeat(4,minmax(0,1fr))}}
+
+
+/* Programming-language ecosystem and local toolchain discovery */
+.language-ecosystem-panel{margin:16px 0}
+.language-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px;margin:14px 0}
+.language-metrics>div,.language-integration-grid>div{display:flex;flex-direction:column;gap:5px;padding:12px;border:1px solid #293847;border-radius:7px;background:#101923;min-width:0}
+.language-metrics strong{font-size:20px;color:#e8f2fc}
+.language-metrics small,.language-integration-grid small{font-size:10px;color:#91a1b2}
+.language-integration-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px;margin:14px 0}
+.language-integration-grid strong{font-size:12px}
+.language-integration-grid span{font-size:9px;letter-spacing:.08em;color:#83d6ae}
+.language-family-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:14px}
+.language-family{min-width:0;padding:13px;border:1px solid #293847;border-radius:8px;background:#101923}
+.language-family h3{margin:0 0 10px;color:#dce8f4;font-size:13px}
+.language-entry{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;padding:7px 0;border-top:1px solid #243241;font-size:11px}
+.language-entry>span{min-width:0;color:#d4deea}
+.language-entry small{max-width:58%;text-align:right;font-size:9px;line-height:1.5;overflow-wrap:anywhere}
+.language-safety-note{margin:14px 0 0;padding:11px;border:1px solid #315141;border-radius:7px;background:#102019;color:#a8d7bd;font-size:10px;line-height:1.5}
+@media(max-width:760px){.language-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.language-integration-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.language-family-grid{grid-template-columns:1fr}}

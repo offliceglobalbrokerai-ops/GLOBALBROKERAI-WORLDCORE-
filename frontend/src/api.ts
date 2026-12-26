@@ -200,6 +200,7 @@ export const api = {
   omegaSetModuleState: (moduleId: string, enabled: boolean) =>
     request<{ authority: string; module_id: string; state: string }>(`/omega/modules/${encodeURIComponent(moduleId)}/${enabled ? "enable" : "disable"}`, { method: "POST" }),
   entitlements: () => request<EntitlementCatalogue>("/entitlements"),
+  languageEcosystem: () => request<any>("/language-ecosystem/status"),
   providers: () => request<{ providers: string[] }>("/ai/providers"),
   tasks: () => request<{ tasks: Task[] }>("/tasks?limit=100"),
   modules: () => request<{ modules: Array<{ module_id: string; version: string; state: string }> }>("/kernel/modules"),
