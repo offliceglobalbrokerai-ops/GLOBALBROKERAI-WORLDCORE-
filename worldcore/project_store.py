@@ -12,6 +12,10 @@ from typing import Any
 from uuid import uuid4
 
 
+class ProjectConflictError(ValueError):
+    """Raised when a project name is already in use in the workspace."""
+
+
 class ProjectStore:
     """Persist metadata for projects in a local WORLDCORE workspace."""
 
@@ -92,7 +96,7 @@ class ProjectStore:
                      project_language, project_framework),
                 )
             except sqlite3.IntegrityError as exc:
-                raise ValueError("A project with this name already exists in the workspace") from exc
+                raise ProjectConflictError("A project with this name already exists in the workspace") from exc
             row = connection.execute(
                 "SELECT * FROM ide_projects WHERE project_id = ?", (project_id,)
             ).fetchone()
