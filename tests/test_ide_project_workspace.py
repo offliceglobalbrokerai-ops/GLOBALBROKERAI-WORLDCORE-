@@ -30,7 +30,10 @@ def test_workspace_initializes_and_round_trips_utf8_text(tmp_path):
     assert str(tmp_path) not in str(listing)
 
 
-@pytest.mark.parametrize("path", ["../outside.txt", "/etc/passwd", "src/../escape", ".", "src//main.py", "src\\main.py", ".git/config"])
+@pytest.mark.parametrize(
+    "path",
+    ["../outside.txt", "/etc/passwd", "src/../escape", ".", "src//main.py", "src\\\\main.py", ".git/config", "C:/outside.txt"],
+)
 def test_workspace_rejects_unsafe_paths(tmp_path, path):
     store = ProjectWorkspaceStore(tmp_path / "workspaces")
     project_id = "22222222-2222-4222-8222-222222222222"
