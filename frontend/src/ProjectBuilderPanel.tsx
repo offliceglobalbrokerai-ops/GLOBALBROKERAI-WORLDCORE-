@@ -47,7 +47,7 @@ export default function ProjectBuilderPanel() {
     return languages[extension] ?? "Plain text";
   })();
   const editorSearchCount = editorSearch
-    ? fileContent.split(editorSearch).length - 1
+    ? fileContent.toLocaleLowerCase().split(editorSearch.toLocaleLowerCase()).length - 1
     : 0;
 
   function findEditorMatch(direction: 1 | -1) {
@@ -292,6 +292,8 @@ export default function ProjectBuilderPanel() {
       const result = await api.readProjectFile(selectedId, path);
       setActiveFilePath(result.path);
       setFileContent(result.content);
+      setEditorSearch("");
+      setEditorScrollTop(0);
       await loadFileHistory(selectedId, result.path);
     } catch (reason) {
       setFileMessage(reason instanceof Error ? reason.message : "File could not be opened");
@@ -464,7 +466,7 @@ export default function ProjectBuilderPanel() {
                     </div>
                   )}
                   <div className="ide-editor-actions">
-                    <button onClick={() => { setActiveFilePath(""); setFileContent(""); setRenaming(false); setRenamePath(""); setFileMessage(""); }} disabled={fileBusy}>New file</button>
+                    <button onClick={() => { setActiveFilePath(""); setFileContent(""); setFileVersions([]); setEditorSearch(""); setEditorScrollTop(0); setRenaming(false); setRenamePath(""); setFileMessage(""); }} disabled={fileBusy}>New file</button>
                     {activeFilePath && !renaming && <button className="secondary" onClick={() => { setRenamePath(activeFilePath); setRenaming(true); }} disabled={fileBusy}>Rename</button>}
                     {renaming && <><button className="secondary" onClick={() => { setRenaming(false); setRenamePath(""); }} disabled={fileBusy}>Cancel rename</button><button onClick={() => void renameFile()} disabled={fileBusy || !renamePath.trim()}>Confirm rename</button></>}
                     {activeFilePath && !renaming && <button className="danger" onClick={() => void deleteFile()} disabled={fileBusy}>Delete file</button>}
