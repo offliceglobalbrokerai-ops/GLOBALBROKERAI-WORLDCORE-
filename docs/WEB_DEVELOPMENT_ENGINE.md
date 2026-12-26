@@ -25,6 +25,8 @@ Every catalogue item has a stable ID, category, implementation kind, local tool 
 - `worldcore/web_development.py`: hierarchical catalogue, safe toolchain discovery and snapshot.
 - `worldcore/web_development_integration.py`: read-only adapter connected to the existing AI Orchestrator, OMEGA control plane and Kernel.
 - `GET /web-development/catalogue`: read-only JSON endpoint for the catalogue, local toolchain status and integration status.
+- `frontend/src/WebDevelopmentPanel.tsx`: interactive, read-only WORLDCORE IDE panel for the technology tree, toolchain state and platform integration status.
+- `frontend/src/api.ts` and `frontend/src/App.tsx`: typed endpoint client and IDE panel registration.
 - `application.state.web_development`: application-level integration instance.
 - OMEGA service binding: the adapter is registered under `web_development`.
 - `tests/test_web_development.py`: catalogue coverage, copy isolation, discovery behavior, endpoint and safety tests.
@@ -60,5 +62,7 @@ python -m ruff check worldcore/web_development.py worldcore/web_development_inte
 ```
 
 These commands are required local validation, not a claim that the tests have already passed. Keep the stacked pull request in Draft until PR #84 and its upstream dependencies are reviewed, these checks pass locally, and the integration is independently reviewed.
+
+Frontend validation from `frontend/`: `npm run build`. The panel consumes the read-only catalogue only; project creation, compilation and execution remain separate future capabilities.
 
 No GitHub Actions workflow is required or added.
