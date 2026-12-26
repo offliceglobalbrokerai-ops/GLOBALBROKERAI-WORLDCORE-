@@ -593,3 +593,116 @@ def test_omega_context_review_migration_keeps_legacy_records_in_system_tenant(tm
     store = OmegaContextStore(database)
     assert store.list_agent_reviews("legacy-task", tenant_id="system")[0]["review_id"] == "legacy-review"
     assert store.list_agent_reviews("legacy-task", tenant_id="tenant-a") == []
+
+
+def test_omega_context_decisions_and_generated_conflicts_are_tenant_isolated(tmp_path):
+    from worldcore.omega_context import OmegaContextStore
+
+    store = OmegaContextStore(tmp_path / "tenant-decisions.sqlite3")
+    store.record_decision(
+        "deployment", "blue", actor="user-a", tenant_id="tenant-a"
+    )
+    store.record_decision(
+        "deployment", "green", actor="user-b", tenant_id="tenant-b"
+    )
+    store.record_decision(
+        "deployment", "red", actor="user-a", tenant_id="tenant-a"
+    )
+
+    tenant_a = store.list_decisions("deployment", tenant_id="tenant-a")
+    tenant_b = store.list_decisions("deployment", tenant_id="tenant-b")
+    assert [row["decision"] for row in tenant_a] == ["red", "blue"]
+    assert [row["decision"] for row in tenant_b] == ["green"]
+    conflicts_a = store.list_conflicts(tenant_id="tenant-a")
+    assert len(conflicts_a) == 1
+    assert conflicts_a[0]["tenant_id"] == "tenant-a"
+    assert store.list_conflicts(tenant_id="tenant-b") == []
+
+
+def test_omega_context_module_relations_are_unique_per_tenant(tmp_path):
+    from worldcore.omega_context import OmegaContextStore
+
+    store = OmegaContextStore(tmp_path / "tenant-relations.sqlite3")
+    relation_a = store.link_modules(
+        "module-a", "module-b", "depends_on", tenant_id="tenant-a"
+    )
+    relation_b = store.link_modules(
+        "module-a", "module-b", "depends_on", tenant_id="tenant-b"
+    )
+
+    assert relation_a["tenant_id"] == "tenant-a"
+    assert relation_b["tenant_id"] == "tenant-b"
+    assert relation_a["relation_id"] != relation_b["relation_id"]
+    assert len(store.list_module_relations(tenant_id="tenant-a")) == 1
+    assert len(store.list_module_relations(tenant_id="tenant-b")) == 1
+    assert store.list_module_relations(tenant_id="tenant-c") == []
+
+
+def test_omega_context_conflict_resolution_is_tenant_scoped(tmp_path):
+    from worldcore.omega_context import OmegaContextStore
+
+    store = OmegaContextStore(tmp_path / "tenant-conflicts.sqlite3")
+    conflict = store.create_conflict(
+        "subject", "description", tenant_id="tenant-a"
+    )
+    try:
+        store.resolve_conflict(
+            conflict["conflict_id"], "unauthorized", tenant_id="tenant-b"
+        )
+    except KeyError:
+        pass
+    else:
+        raise AssertionError("A different tenant must not resolve this conflict")
+
+    resolved = store.resolve_conflict(
+        conflict["conflict_id"], "approved", tenant_id="tenant-a"
+    )
+    assert resolved["status"] == "resolved"
+    assert resolved["tenant_id"] == "tenant-a"
+
+
+def test_omega_context_legacy_shared_tables_migrate_to_system_tenant(tmp_path):
+    import sqlite3
+    from worldcore.omega_context import OmegaContextStore
+
+    database = tmp_path / "legacy-context.sqlite3"
+    with sqlite3.connect(database) as db:
+        db.executescript(
+            """
+            CREATE TABLE omega_context_decisions (
+                decision_id TEXT PRIMARY KEY, subject TEXT NOT NULL,
+                decision TEXT NOT NULL, rationale TEXT NOT NULL,
+                evidence TEXT NOT NULL, actor TEXT NOT NULL, created_at TEXT NOT NULL
+            );
+            CREATE TABLE omega_module_relations (
+                relation_id TEXT PRIMARY KEY, source_module TEXT NOT NULL,
+                target_module TEXT NOT NULL, relation TEXT NOT NULL,
+                rationale TEXT NOT NULL, created_at TEXT NOT NULL,
+                UNIQUE(source_module,target_module,relation)
+            );
+            CREATE TABLE omega_context_conflicts (
+                conflict_id TEXT PRIMARY KEY, subject TEXT NOT NULL,
+                description TEXT NOT NULL, severity TEXT NOT NULL,
+                source_type TEXT NOT NULL, source_id TEXT NOT NULL,
+                status TEXT NOT NULL, resolution TEXT, created_at TEXT NOT NULL,
+                resolved_at TEXT
+            );
+            INSERT INTO omega_context_decisions VALUES
+                ('legacy-d','subject','old','legacy','[]','legacy-user','2026-01-01');
+            INSERT INTO omega_module_relations VALUES
+                ('legacy-r','module-a','module-b','depends_on','legacy','2026-01-01');
+            INSERT INTO omega_context_conflicts VALUES
+                ('legacy-c','subject','legacy conflict','high','manual','legacy',
+                 'open',NULL,'2026-01-01',NULL);
+            """
+        )
+
+    store = OmegaContextStore(database)
+    assert store.list_decisions(tenant_id="system")[0]["decision_id"] == "legacy-d"
+    assert store.list_decisions(tenant_id="tenant-a") == []
+    assert store.list_module_relations(tenant_id="system")[0]["relation_id"] == "legacy-r"
+    assert store.list_module_relations(tenant_id="tenant-a") == []
+    assert store.list_conflicts(tenant_id="system")[0]["conflict_id"] == "legacy-c"
+    assert store.list_conflicts(tenant_id="tenant-a") == []
+    store.link_modules("module-a", "module-b", "depends_on", tenant_id="tenant-a")
+    assert len(store.list_module_relations(tenant_id="tenant-a")) == 1
