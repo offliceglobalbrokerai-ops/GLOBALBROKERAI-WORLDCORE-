@@ -57,13 +57,13 @@ This endpoint is informational. A future project generator, compiler runner, dat
 Run from the repository root in the target Termux environment:
 
 ```bash
-python -m pytest -q tests/test_web_development.py tests/test_web_development_integration.py tests/test_ide_projects.py
+python -m pytest -q tests/test_web_development.py tests/test_web_development_integration.py tests/test_ide_projects.py tests/test_ide_project_workspace.py
 python -m ruff check worldcore/web_development.py worldcore/web_development_integration.py worldcore/project_store.py worldcore/project_workspace.py worldcore/app.py tests/test_web_development.py tests/test_web_development_integration.py tests/test_ide_projects.py tests/test_ide_project_workspace.py
 ```
 
 These commands are required local validation, not a claim that the tests have already passed. Keep the stacked pull request in Draft until PR #84 and its upstream dependencies are reviewed, these checks pass locally, and the integration is independently reviewed.
 
-Frontend validation from `frontend/`: `npm run build`. The technology panel consumes the read-only catalogue. Project Builder creates metadata records only; controlled file creation, compilation and execution remain future capabilities.
+Frontend validation from `frontend/`: `npm run build`. The technology panel consumes the read-only catalogue. Project Builder creates account-owned metadata and supports bounded UTF-8 text-file editing. Binary files, compilation, test execution and deployment remain future capabilities.
 
 No GitHub Actions workflow is required or added.
 
