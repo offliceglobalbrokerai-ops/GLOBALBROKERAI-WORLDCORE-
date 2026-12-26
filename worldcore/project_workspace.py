@@ -255,6 +255,14 @@ class ProjectWorkspaceStore:
         temporary = directory / f".{version_id}.tmp"
         temporary.write_text(json.dumps(snapshot, ensure_ascii=False), encoding="utf-8")
         temporary.replace(destination)
+        retained = sorted(
+            directory.glob("*.json"),
+            key=lambda item: item.stat().st_mtime_ns,
+            reverse=True,
+        )
+        for expired in retained[50:]:
+            if not expired.is_symlink():
+                expired.unlink(missing_ok=True)
         return version_id
 
     def list_versions(
