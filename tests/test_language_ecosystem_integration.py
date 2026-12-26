@@ -37,7 +37,10 @@ def test_language_integration_reports_explicit_provider_registration(tmp_path):
     snapshot = LanguageEcosystemIntegration(orchestrator, omega, kernel).snapshot()
 
     assert snapshot["integrations"]["ai_orchestrator"]["providers"] == ["local-test"]
-    assert snapshot["integrations"]["ai_orchestrator"]["routing"] == "explicit_provider_selection_only"
+    assert (
+        snapshot["integrations"]["ai_orchestrator"]["routing"]
+        == "explicit_provider_selection_only"
+    )
 
 
 def test_language_integration_does_not_expose_absolute_paths_or_execution(tmp_path):
