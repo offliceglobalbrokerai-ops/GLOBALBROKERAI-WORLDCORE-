@@ -418,3 +418,27 @@ def test_approval_provider_must_attest_exact_case_and_action(tmp_path):
             "002.261", tenant_id="t", case_id="c",
             payload={"action": "approve", "approval_case_id": "requested-case"},
         )
+
+def test_omega_control_plane_exposes_native_decision_center(tmp_path):
+    from worldcore.kernel import Kernel
+    from worldcore.omega import OmegaControlPlane
+
+    kernel = Kernel(tmp_path / "omega-native-decision-center.db")
+    omega = OmegaControlPlane(kernel)
+    try:
+        catalog = omega.list_decision_center_capabilities()
+        assert len(catalog) == 500
+        assert catalog[0]["subfunction_id"] == "002.001"
+        assert catalog[-1]["subfunction_id"] == "002.500"
+
+        result = omega.execute_decision_center_capability(
+            "002.001",
+            {"subject": "Native OMEGA API", "owner": "operator", "source": "test"},
+            tenant_id="native-tenant",
+            case_id="native-case",
+        )
+        assert result["revision"] == 1
+        assert result["execution_authorized"] is False
+    finally:
+        omega.execution_function_runtime.tasks.close()
+        kernel.close()
