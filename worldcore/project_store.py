@@ -96,13 +96,17 @@ class ProjectStore:
                      project_language, project_framework),
                 )
             except sqlite3.IntegrityError as exc:
-                raise ProjectConflictError("A project with this name already exists in the workspace") from exc
+                raise ProjectConflictError(
+                    "A project with this name already exists in the workspace"
+                ) from exc
             row = connection.execute(
                 "SELECT * FROM ide_projects WHERE project_id = ?", (project_id,)
             ).fetchone()
         return dict(row)
 
-    def list_projects(self, *, workspace_id: str = "local", limit: int = 100) -> list[dict[str, Any]]:
+    def list_projects(
+        self, *, workspace_id: str = "local", limit: int = 100
+    ) -> list[dict[str, Any]]:
         workspace = self._validate_text(workspace_id, "workspace_id", 120)
         if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 200:
             raise ValueError("limit must be between 1 and 200")
