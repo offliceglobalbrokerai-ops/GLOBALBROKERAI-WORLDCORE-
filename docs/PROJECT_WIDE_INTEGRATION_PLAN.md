@@ -24,7 +24,7 @@ The following pull requests were fetched from GitHub on 2026-12-26. All five wer
 | #82 | Programming language ecosystem and Termux checkout | `feature/programming-language-ecosystem-20261226` | PR #81 head | 5 ahead, 0 behind; 5 changed files |
 | #83 | Language ecosystem connection to Orchestrator, OMEGA and IDE | `feature/language-ecosystem-omega-ide-20261226` | PR #82 head | 18 ahead, 0 behind; 11 changed files |
 | #84 | Web Development & Engineering Engine | `feature/web-development-engine-20261226` | PR #83 head | 5 ahead, 0 behind; 4 changed files |
-| #85 | Web Development Engine + IDE Project Builder integration | `feature/web-development-omega-ide-integration-20261226` | PR #84 head | 103 ahead, 0 behind; 18 changed files |
+| #85 | Web Development Engine + IDE Project Builder integration | `feature/web-development-omega-ide-integration-20261226` | PR #84 head | 105 ahead, 0 behind; 19 changed files |
 
 These are stacked dependencies, not five independent merge candidates. Review and validate the dependency chain in order. A mergeable flag only describes GitHub's merge-conflict assessment; it does not mean tests passed or that the feature is production-ready.
 
@@ -47,6 +47,7 @@ These are stacked dependencies, not five independent merge candidates. Review an
 
 - `tests/test_platform_integration_contracts.py` verifies API-to-OMEGA service identity, truthful IDE connection reporting, read-only catalogue routes, and no-install/no-user-code-execution declarations.
 - `tests/test_megameta_runtime_contracts.py` verifies explicit AI provider selection/no fallback, Kernel deny-by-default capability grants and revocation, and Plugin Engine enablement + declared-permission + explicit-grant enforcement.
+- `tests/test_ide_project_history_security.py` adds coverage for account/path isolation of file history, the 50-version retention bound, and preserving the edited content as a snapshot during restore.
 - These tests are authored regression checks only. Their presence does not establish that they pass; run them in the target Python environment.
 
 ## Required project-wide verification gates
