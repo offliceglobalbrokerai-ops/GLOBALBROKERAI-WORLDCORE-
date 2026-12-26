@@ -23,7 +23,7 @@ from worldcore.intelligence import IntelligenceStore
 from worldcore.intelligence_io import IntelligenceIO
 from worldcore.kernel import Kernel, ModuleState
 from worldcore.language_ecosystem_integration import LanguageEcosystemIntegration
-from worldcore.web_development import get_web_development_snapshot
+from worldcore.web_development_integration import WebDevelopmentIntegration
 from worldcore.omega import OmegaControlPlane
 from worldcore.pico import MetricSeries, analyze_series
 from worldcore.pico.store import PicoStore
@@ -420,6 +420,7 @@ def create_app(
     )
 
     application.state.language_ecosystem = LanguageEcosystemIntegration(orchestrator, omega, kernel)
+    application.state.web_development = WebDevelopmentIntegration(orchestrator, omega, kernel)
 
     omega.bind_services({
         "authentication": application.state.auth_service,
@@ -438,6 +439,7 @@ def create_app(
         "intelligence_io": application.state.intelligence_io,
         "ai_orchestrator": application.state.ai_orchestrator,
         "language_ecosystem": application.state.language_ecosystem,
+        "web_development": application.state.web_development,
         "kernel": kernel,
         "plugin_engine": application.state.plugin_engine,
         "tenant_plugin_store": application.state.tenant_plugin_store,
@@ -464,7 +466,7 @@ def create_app(
     @application.get("/web-development/catalogue", tags=["development"])
     def web_development_catalogue() -> dict[str, object]:
         """Expose the read-only Web Development Engine tree and local toolchain status."""
-        return get_web_development_snapshot()
+        return application.state.web_development.snapshot()
 
     @application.get("/kernel/health", tags=["kernel"])
     def kernel_health() -> dict[str, object]:
