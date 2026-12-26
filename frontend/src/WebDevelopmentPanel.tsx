@@ -59,9 +59,9 @@ export default function WebDevelopmentPanel() {
             ["AI Orchestrator", data.integrations.ai_orchestrator.connected, data.integrations.ai_orchestrator.provider_count + " providers"],
             ["OMEGA", data.integrations.omega.connected, data.integrations.omega.implemented_subfunctions + "/" + data.integrations.omega.registered_subfunctions + " subfunctions"],
             ["Kernel", data.integrations.kernel.connected, data.integrations.kernel.module_count + " modules"],
-            ["WORLDCORE IDE", data.integrations.worldcore_ide.connected, data.integrations.worldcore_ide.surface_available ? "Catalogue surface available" : "Unavailable"]
+            ["WORLDCORE IDE", data.integrations.worldcore_ide.connected || data.integrations.worldcore_ide.surface_available, data.integrations.worldcore_ide.connected ? "Client registered" : data.integrations.worldcore_ide.surface_available ? "API surface available" : "Unavailable"]
           ] as Array<[string, boolean, string]>).map(([name, connected, detail]) =>
-            <div key={name}><strong>{name}</strong><span className={connected ? "status-good" : "status-bad"}>{connected ? "CONNECTED" : "NOT CONNECTED"}</span><small>{detail}</small></div>
+            <div key={name}><strong>{name}</strong><span className={connected ? "status-good" : "status-bad"}>{connected ? (name === "WORLDCORE IDE" ? "SURFACE AVAILABLE" : "CONNECTED") : "NOT CONNECTED"}</span><small>{detail}</small></div>
           )}
         </div>
         <div className="webdev-tree">
