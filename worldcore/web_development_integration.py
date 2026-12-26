@@ -56,8 +56,10 @@ class WebDevelopmentIntegration:
                 "execution_policy": "catalogue_and_toolchain_discovery_only",
             },
             "worldcore_ide": {
-                "connected": True,
+                "connected": False,
+                "surface_available": True,
                 "surface": "read_only_catalogue_and_toolchain_status",
+                "connection_mode": "consumer_endpoint",
             },
         }
         snapshot["safety"].update(
