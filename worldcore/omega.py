@@ -542,7 +542,7 @@ class OmegaControlPlane:
             item["function_id"]: item["parent_function_id"]
             for registry in registries for item in registry.list_subfunctions()
         }
-        records = self.evidence_function_runtime.list_evidence(limit=1000)
+        records = self.evidence_function_runtime.list_evidence(limit=2000)
         actual = {item["function_id"]: item["parent_function_id"] for item in records}
         missing = sorted(set(expected) - set(actual))
         unexpected = sorted(set(actual) - set(expected))
