@@ -173,6 +173,50 @@ class ProjectWorkspaceStore:
             raise ProjectWorkspaceError("Only UTF-8 text files are supported") from exc
         return {"path": relative.as_posix(), "content": content, "size": target.stat().st_size}
 
+    def rename_file(
+        self, user_id: str, project_id: str, source_path: str, destination_path: str
+    ) -> dict[str, str]:
+        """Rename one regular file without replacing an existing destination."""
+        workspace = self._checked_workspace(user_id, project_id)
+        source_relative = self._relative_path(source_path)
+        destination_relative = self._relative_path(destination_path)
+        if source_relative == destination_relative:
+            raise ProjectWorkspaceError("Source and destination paths are identical")
+        source = self._target(workspace, source_relative)
+        destination = self._target(workspace, destination_relative)
+        if not source.exists() or not source.is_file():
+            raise FileNotFoundError("Source file not found")
+        if destination.exists():
+            raise FileExistsError("Destination file already exists")
+        try:
+            # link() creates the destination atomically and fails if it exists;
+            # unlink() then removes the original name without replacing files.
+            os.link(source, destination, follow_symlinks=False)
+        except FileExistsError:
+            raise FileExistsError("Destination file already exists") from None
+        except OSError as exc:
+            raise ProjectWorkspaceError("File could not be renamed safely") from exc
+        try:
+            source.unlink()
+        except OSError:
+            destination.unlink(missing_ok=True)
+            raise
+        return {
+            "source_path": source_relative.as_posix(),
+            "path": destination_relative.as_posix(),
+            "renamed": True,
+        }
+
+    def delete_file(self, user_id: str, project_id: str, path: str) -> dict[str, str | bool]:
+        """Delete one regular file; directories are never removed."""
+        workspace = self._checked_workspace(user_id, project_id)
+        relative = self._relative_path(path)
+        target = self._target(workspace, relative)
+        if not target.exists() or not target.is_file():
+            raise FileNotFoundError("File not found")
+        target.unlink()
+        return {"path": relative.as_posix(), "deleted": True}
+
     def write_text(self, user_id: str, project_id: str, path: str, content: str) -> dict[str, Any]:
         if not isinstance(content, str):
             raise ProjectWorkspaceError("File content must be text")
