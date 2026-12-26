@@ -215,7 +215,8 @@ class OmegaControlPlane:
         if task["state"] != "succeeded" and outcome == "accepted":
             raise ValueError("Only a succeeded task can be accepted")
         result = self.context.record_agent_review(
-            task_id, task["agent_id"], outcome, findings, evidence, reviewer
+            task_id, task["agent_id"], outcome, findings, evidence, reviewer,
+            tenant_id=tenant_id or "system",
         )
         self.kernel.record_event(
             "omega.context.agent_review.recorded",
@@ -237,10 +238,12 @@ class OmegaControlPlane:
                 task_id, tenant_id=tenant_id
             ) is None:
                 raise KeyError("Agent task not found")
-            return self.context.list_agent_reviews(task_id, limit)
+            return self.context.list_agent_reviews(task_id, limit, tenant_id=tenant_id)
         reviews = []
         for task in self.agent_fleet.store.list_tasks(500, tenant_id=tenant_id):
-            reviews.extend(self.context.list_agent_reviews(task["task_id"], limit))
+            reviews.extend(self.context.list_agent_reviews(
+                task["task_id"], limit, tenant_id=tenant_id
+            ))
         return reviews[:limit]
 
     def create_context_conflict(self, subject: str, description: str, severity: str = "medium",
