@@ -121,3 +121,24 @@
 .ide-account-bar strong{font-size:11px;color:#e8f2fc}
 .ide-account-bar small{font-size:9px;color:#91a1b2;margin-top:3px}
 @media(max-width:760px){.ide-account-gate{grid-template-columns:1fr}}
+
+
+/* Private project file browser and UTF-8 editor */
+.ide-file-workspace{display:grid;gap:12px;margin-top:18px;padding:14px;border:1px solid #304254;border-radius:8px;background:#0e1721}
+.ide-file-heading{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.ide-file-heading h3{margin:0;color:#e8f2fc;font-size:14px}
+.ide-workspace-init{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px;border:1px dashed #3b5368;border-radius:7px}
+.ide-workspace-init button,.ide-editor-actions button{border:1px solid #2869b2;border-radius:6px;padding:9px 12px;background:#205b9d;color:white;font-size:10px;font-weight:700;cursor:pointer}
+.ide-file-layout{display:grid;grid-template-columns:minmax(170px,.35fr) minmax(0,1fr);gap:12px;min-width:0}
+.ide-file-list{display:grid;align-content:start;gap:6px;max-height:430px;overflow:auto;padding:9px;border:1px solid #293847;border-radius:7px;background:#101923}
+.ide-file-entry{display:flex;justify-content:space-between;gap:8px;padding:8px;border:1px solid transparent;border-radius:5px;background:#172536;color:#dce7f1;text-align:left;font-size:10px;overflow-wrap:anywhere;cursor:pointer}
+.ide-file-entry.active{border-color:#4b91d1;background:#1a3045}
+.ide-file-entry small{flex-shrink:0;color:#8292a4;font-size:8px}
+.ide-editor{display:grid;gap:8px;min-width:0}
+.ide-editor label{display:grid;gap:5px;color:#9eafc1;font-size:10px}
+.ide-editor input,.ide-editor textarea{width:100%;min-width:0;border:1px solid #34495c;border-radius:6px;padding:10px;background:#09121b;color:#e8edf5;font:inherit;font-size:11px}
+.ide-editor textarea{resize:vertical;min-height:250px;line-height:1.55;tab-size:2}
+.ide-editor-actions{display:flex;justify-content:flex-end;gap:8px}
+.ide-editor-actions button:disabled,.ide-workspace-init button:disabled{opacity:.5;cursor:not-allowed}
+.ide-file-message{margin:0;color:#a5f3d0;font-size:10px}
+@media(max-width:760px){.ide-file-layout{grid-template-columns:1fr}.ide-file-list{max-height:180px}.ide-workspace-init{align-items:flex-start;flex-direction:column}}
