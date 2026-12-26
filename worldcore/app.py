@@ -18,7 +18,7 @@ from worldcore.ai.providers import OllamaProvider
 from worldcore.ai.worker import TaskWorker
 from worldcore.agent_adapter import register_ai_agent_handlers
 from worldcore.database import TaskStore
-from worldcore.project_store import ProjectStore
+from worldcore.project_store import ProjectConflictError, ProjectStore
 from worldcore.entitlements import feature_catalogue, trusted_premium_grants
 from worldcore.intelligence import IntelligenceStore
 from worldcore.intelligence_io import IntelligenceIO
@@ -492,8 +492,10 @@ def create_app(
                 language=payload.language,
                 framework=payload.framework,
             )
-        except ValueError as exc:
+        except ProjectConflictError as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
 
     @application.get("/projects/{project_id}", tags=["ide-projects"])
     def get_ide_project(project_id: str) -> dict[str, object]:
