@@ -2,7 +2,7 @@
 
 ## Purpose
 
-A local-first catalogue and read-only capability-discovery layer for the web development stack. It provides the stable inventory consumed by WORLDCORE IDE and is the first implementation layer for a future project builder and controlled build/test pipeline.
+A local-first catalogue and read-only capability-discovery layer for the web development stack. It provides the stable inventory consumed by WORLDCORE IDE and includes an account-isolated project registry and bounded text-file workspace.
 
 ## Feature tree
 
@@ -63,7 +63,7 @@ python -m ruff check worldcore/web_development.py worldcore/web_development_inte
 
 These commands are required local validation, not a claim that the tests have already passed. Keep the stacked pull request in Draft until PR #84 and its upstream dependencies are reviewed, these checks pass locally, and the integration is independently reviewed.
 
-Frontend validation from `frontend/`: `npm run build`. The technology panel consumes the read-only catalogue. Project Builder creates account-owned metadata and supports bounded UTF-8 text-file editing. Binary files, compilation, test execution and deployment remain future capabilities.
+Frontend validation from `frontend/`: `npm run build`. The technology panel consumes the read-only catalogue. Project Builder creates account-owned metadata and supports bounded UTF-8 text-file editing, renaming and deletion. Binary files, compilation, test execution and deployment remain future capabilities.
 
 No GitHub Actions workflow is required or added.
 
@@ -79,13 +79,15 @@ The local IDE now exposes a metadata-only project registry:
 - `GET /projects/{project_id}/files`: list up to 500 relative file paths and sizes.
 - `GET /projects/{project_id}/files/content?path=...`: read one UTF-8 text file.
 - `PUT /projects/{project_id}/files/content`: create or replace one UTF-8 text file.
+- `POST /projects/{project_id}/files/rename`: rename one regular file without replacing an existing destination.
+- `DELETE /projects/{project_id}/files/content?path=...`: delete one regular file; directory deletion is not supported.
 - All project routes require a valid account bearer session; project ownership is derived from the authenticated user ID, never from a caller-supplied workspace ID.
 - WORLDCORE IDE includes account registration/sign-in and keeps the account token in session-scoped browser storage; it sends that token only to account-session and project endpoints.
 - `worldcore/project_store.py`: SQLite-backed registry with case-insensitive unique names per workspace.
 - OMEGA service bindings expose the project registry and workspace service for supervisory visibility; this does not grant execution permissions.
-- `worldcore/project_workspace.py`: account-hashed workspace roots, relative-path validation, symlink rejection, bounded file listing and UTF-8 text read/write.
+- `worldcore/project_workspace.py`: account-hashed workspace roots, relative-path validation, symlink rejection, bounded file listing, UTF-8 text read/write, no-overwrite rename and regular-file deletion.
 - `frontend/src/ProjectBuilderPanel.tsx`: account sign-in, project creation, private project list, file explorer and text editor.
 
-Project creation stores metadata only. A separate explicit workspace-initialization action creates the project directory. File operations accept relative paths only, reject traversal and symlinks, list at most 500 files, and limit individual UTF-8 text files to 1 MB. Unauthenticated requests are rejected and one account cannot list or open another account's project records. No dependencies are installed, compilers invoked, services started or project code executed. Records are stored in the same local SQLite database configured for WORLDCORE. Workspace identifiers are isolated at the store and API layers. Authenticated ownership is enforced for project endpoints. The current workspace supports bounded UTF-8 text-file creation, reading and updating. Binary files, file deletion, Git operations, compilation, test execution and deployment remain future capabilities.
+Project creation stores metadata only. A separate explicit workspace-initialization action creates the project directory. File operations accept relative paths only, reject traversal and symlinks, list at most 500 files, and limit individual UTF-8 text files to 1 MB. Unauthenticated requests are rejected and one account cannot list or open another account's project records. No dependencies are installed, compilers invoked, services started or project code executed. Records are stored in the same local SQLite database configured for WORLDCORE. Workspace identifiers are isolated at the store and API layers. Authenticated ownership is enforced for project endpoints. The current workspace supports bounded UTF-8 text-file creation, reading, updating, renaming and deletion. Binary files, directory deletion, Git operations, compilation, test execution and deployment remain future capabilities.
 
 Focused regression coverage is in `tests/test_ide_projects.py` and `tests/test_ide_project_workspace.py`. Run both with `pytest tests/test_ide_projects.py tests/test_ide_project_workspace.py` from the repository root.
