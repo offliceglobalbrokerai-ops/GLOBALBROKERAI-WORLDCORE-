@@ -1,13 +1,21 @@
 #!/data/data/com.termux/files/usr/bin/bash
-# Safe, additive checkout of the programming-language catalogue branch.
+# Additive checkout of the OMEGA + IDE language ecosystem integration.
 set -euo pipefail
 
-REPO_DIR="${HOME}/GITHUB-ALL-REPOSITORIES/GLOBALBROKERAI-WORLDCORE-"
-BRANCH="feature/programming-language-ecosystem-20261226"
-WORKTREE="${HOME}/GITHUB-ALL-REPOSITORIES/WORLDCORE-LANGUAGE-ECOSYSTEM"
+BRANCH="feature/language-ecosystem-omega-ide-20261226"
+REPO_DIR="${WORLDCORE_REPO_DIR:-}"
+if [[ -z "${REPO_DIR}" ]]; then
+  for candidate in "${HOME}/GLOBALBROKERAI-WORLDCORE-" "${HOME}/GITHUB-ALL-REPOSITORIES/GLOBALBROKERAI-WORLDCORE-"; do
+    if [[ -d "${candidate}/.git" ]]; then
+      REPO_DIR="${candidate}"
+      break
+    fi
+  done
+fi
+WORKTREE="${HOME}/WORLDCORE-LANGUAGE-OMEGA-IDE"
 
-if [[ ! -d "${REPO_DIR}/.git" ]]; then
-  printf 'Repository not found: %s\n' "${REPO_DIR}" >&2
+if [[ -z "${REPO_DIR}" || ! -d "${REPO_DIR}/.git" ]]; then
+  printf 'Set WORLDCORE_REPO_DIR to the existing repository path.\n' >&2
   exit 2
 fi
 
@@ -19,6 +27,9 @@ if [[ -e "${WORKTREE}" ]]; then
 fi
 
 git -C "${REPO_DIR}" worktree add "${WORKTREE}" "${BRANCH}"
+cd "${WORKTREE}"
 printf '\nCheckout ready: %s\n' "${WORKTREE}"
-printf 'Next: cd "%s" && python -m pytest -q tests/test_language_ecosystem.py\n' "${WORKTREE}"
-printf 'Then: python scripts/language_ecosystem.py --check\n'
+printf '\nRun focused validation:\n'
+printf 'python -m pytest -q tests/test_language_ecosystem.py tests/test_language_ecosystem_integration.py\n'
+printf 'python -m ruff check worldcore/language_ecosystem.py worldcore/language_ecosystem_integration.py worldcore/app.py tests/test_language_ecosystem.py tests/test_language_ecosystem_integration.py\n'
+printf 'python -m pytest -q tests/test_ai_orchestrator.py tests/test_omega.py\n'
