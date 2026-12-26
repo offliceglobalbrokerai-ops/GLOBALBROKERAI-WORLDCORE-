@@ -33,7 +33,7 @@ function getLocalEditorSuggestions(language: string, prefix: string): string[] {
     CSS: ["display", "flex", "grid", "position", "relative", "absolute", "fixed", "width", "height", "margin", "padding", "color", "background", "border", "align-items", "justify-content"],
     HTML: ["div", "main", "section", "header", "footer", "nav", "button", "input", "label", "form", "article", "aside", "script", "style"]
   };
-  const choices = byLanguage[language] ?? common;
+  const choices = byLanguage[language] ?? [];
   const normalized = prefix.toLowerCase();
   return [...new Set(choices)].filter((item) => item.toLowerCase().startsWith(normalized) && item !== prefix).slice(0, 6);
 }
@@ -64,7 +64,9 @@ export default function ProjectBuilderPanel() {
   const [historyLoading, setHistoryLoading] = useState(false);
   const [restoringVersion, setRestoringVersion] = useState("");
   const [editorSearch, setEditorSearch] = useState("");
-  const [editorScrollTop, setEditorScrollTop] = useState(0);\n  const [editorScrollLeft, setEditorScrollLeft] = useState(0);\n  const [editorCursor, setEditorCursor] = useState(0);
+  const [editorScrollTop, setEditorScrollTop] = useState(0);
+  const [editorScrollLeft, setEditorScrollLeft] = useState(0);
+  const [editorCursor, setEditorCursor] = useState(0);
   const editorRef = useRef<HTMLTextAreaElement>(null);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
