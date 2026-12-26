@@ -319,7 +319,7 @@ def create_app(
 
     @application.middleware("http")
     async def enforce_api_token(request: Request, call_next):
-        if (admin_token or read_token) and request.url.path != "/health" and request.url.path != "/organizations" and request.url.path != "/language-ecosystem/status" and request.url.path != "/web-development/catalogue" and not request.url.path.startswith(("/auth/", "/organizations/", "/commerce/", "/jurisdiction/")):
+        if (admin_token or read_token) and request.url.path != "/health" and request.url.path != "/organizations" and request.url.path != "/language-ecosystem/status" and request.url.path != "/web-development/catalogue" and not request.url.path.startswith(("/auth/", "/projects", "/organizations/", "/commerce/", "/jurisdiction/")):
             supplied = request.headers.get("authorization", "")
             admin_match = bool(admin_token) and hmac.compare_digest(
                 supplied, f"Bearer {admin_token}"
@@ -478,19 +478,26 @@ def create_app(
         return application.state.web_development.snapshot()
 
     @application.get("/projects", tags=["ide-projects"])
-    def list_ide_projects(limit: int = Query(default=100, ge=1, le=200)) -> dict[str, object]:
-        """List metadata-only projects in the local IDE workspace."""
-        return {"projects": application.state.project_store.list_projects(limit=limit)}
+    def list_ide_projects(request: Request, limit: int = Query(default=100, ge=1, le=200)) -> dict[str, object]:
+        """List only the authenticated account's local IDE projects."""
+        user, _ = require_account(request)
+        return {
+            "projects": application.state.project_store.list_projects(
+                workspace_id=str(user["user_id"]), limit=limit
+            )
+        }
 
     @application.post("/projects", status_code=201, tags=["ide-projects"])
-    def create_ide_project(payload: IDEProjectCreate) -> dict[str, object]:
-        """Create a local project record; no files or executable code are created."""
+    def create_ide_project(payload: IDEProjectCreate, request: Request) -> dict[str, object]:
+        """Create metadata in the authenticated account's workspace only."""
+        user, _ = require_account(request)
         try:
             return application.state.project_store.create_project(
                 name=payload.name,
                 description=payload.description,
                 language=payload.language,
                 framework=payload.framework,
+                workspace_id=str(user["user_id"]),
             )
         except ProjectConflictError as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
@@ -498,10 +505,13 @@ def create_app(
             raise HTTPException(status_code=422, detail=str(exc)) from exc
 
     @application.get("/projects/{project_id}", tags=["ide-projects"])
-    def get_ide_project(project_id: str) -> dict[str, object]:
-        """Return one project metadata record from the local IDE workspace."""
+    def get_ide_project(project_id: str, request: Request) -> dict[str, object]:
+        """Return one project record only when it belongs to the authenticated account."""
+        user, _ = require_account(request)
         try:
-            project = application.state.project_store.get_project(project_id)
+            project = application.state.project_store.get_project(
+                project_id, workspace_id=str(user["user_id"])
+            )
         except ValueError as exc:
             raise HTTPException(status_code=404, detail="Project not found") from exc
         if project is None:
