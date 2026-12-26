@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { api, setAccountToken, type AccountUser, type IDEProject } from "./api";
+import { api, setAccountToken, type AccountUser, type IDEProject, type IDEProjectFile } from "./api";
 
 export default function ProjectBuilderPanel() {
   const [account, setAccount] = useState<AccountUser | null>(null);
@@ -14,6 +14,13 @@ export default function ProjectBuilderPanel() {
   const [description, setDescription] = useState("");
   const [language, setLanguage] = useState("TypeScript");
   const [framework, setFramework] = useState("React");
+  const [files, setFiles] = useState<IDEProjectFile[]>([]);
+  const [workspaceReady, setWorkspaceReady] = useState(false);
+  const [filesLoading, setFilesLoading] = useState(false);
+  const [activeFilePath, setActiveFilePath] = useState("");
+  const [fileContent, setFileContent] = useState("");
+  const [fileBusy, setFileBusy] = useState(false);
+  const [fileMessage, setFileMessage] = useState("");
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -36,6 +43,27 @@ export default function ProjectBuilderPanel() {
     }
   }
 
+  async function loadFiles(projectId: string) {
+    setFilesLoading(true);
+    setFileMessage("");
+    try {
+      const result = await api.projectFiles(projectId);
+      setFiles(result.files);
+      setWorkspaceReady(true);
+      if (activeFilePath && !result.files.some((item) => item.path === activeFilePath)) {
+        setActiveFilePath("");
+        setFileContent("");
+      }
+    } catch (reason) {
+      const message = reason instanceof Error ? reason.message : "Workspace unavailable";
+      setFiles([]);
+      setWorkspaceReady(false);
+      if (!message.toLowerCase().includes("not initialized")) setFileMessage(message);
+    } finally {
+      setFilesLoading(false);
+    }
+  }
+
   useEffect(() => {
     let active = true;
     async function bootstrap() {
@@ -54,6 +82,30 @@ export default function ProjectBuilderPanel() {
     void bootstrap();
     return () => { active = false; };
   }, []);
+
+  useEffect(() => {
+    if (!account || !selectedId) {
+      setFiles([]);
+      setWorkspaceReady(false);
+      setActiveFilePath("");
+      setFileContent("");
+      return;
+    }
+    let active = true;
+    void api.projectFiles(selectedId).then((result) => {
+      if (!active) return;
+      setFiles(result.files);
+      setWorkspaceReady(true);
+      setFileMessage("");
+    }).catch((reason: unknown) => {
+      if (!active) return;
+      const message = reason instanceof Error ? reason.message : "Workspace unavailable";
+      setFiles([]);
+      setWorkspaceReady(false);
+      if (!message.toLowerCase().includes("not initialized")) setFileMessage(message);
+    });
+    return () => { active = false; };
+  }, [selectedId, account?.user_id]);
 
   async function submitAuth(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -89,6 +141,8 @@ export default function ProjectBuilderPanel() {
       setAccount(null);
       setProjects([]);
       setSelectedId("");
+      setFiles([]);
+      setWorkspaceReady(false);
       setSaving(false);
     }
   }
@@ -116,6 +170,50 @@ export default function ProjectBuilderPanel() {
     }
   }
 
+  async function initializeWorkspace() {
+    if (!selectedId) return;
+    setFileBusy(true);
+    setFileMessage("");
+    try {
+      await api.initializeProjectWorkspace(selectedId);
+      await loadFiles(selectedId);
+    } catch (reason) {
+      setFileMessage(reason instanceof Error ? reason.message : "Workspace could not be initialized");
+    } finally {
+      setFileBusy(false);
+    }
+  }
+
+  async function openFile(path: string) {
+    if (!selectedId) return;
+    setFileBusy(true);
+    setFileMessage("");
+    try {
+      const result = await api.readProjectFile(selectedId, path);
+      setActiveFilePath(result.path);
+      setFileContent(result.content);
+    } catch (reason) {
+      setFileMessage(reason instanceof Error ? reason.message : "File could not be opened");
+    } finally {
+      setFileBusy(false);
+    }
+  }
+
+  async function saveFile() {
+    if (!selectedId || !activeFilePath.trim()) return;
+    setFileBusy(true);
+    setFileMessage("");
+    try {
+      await api.writeProjectFile(selectedId, activeFilePath.trim(), fileContent);
+      await loadFiles(selectedId);
+      setFileMessage("Saved");
+    } catch (reason) {
+      setFileMessage(reason instanceof Error ? reason.message : "File could not be saved");
+    } finally {
+      setFileBusy(false);
+    }
+  }
+
   return (
     <section className="panel ide-project-panel">
       <div className="panel-heading">
@@ -126,7 +224,7 @@ export default function ProjectBuilderPanel() {
       {authChecking ? <p className="muted">Checking account session…</p> : !account ? (
         <div className="ide-account-gate">
           <div><p className="eyebrow">PRIVATE WORKSPACE</p><h3>{authMode === "login" ? "Sign in to WORLDCORE" : "Create your WORLDCORE account"}</h3>
-            <p className="muted">Projects are private to the signed-in account. Sign in to view or create your workspace.</p></div>
+            <p className="muted">Projects and source files are private to the signed-in account. Sign in to open your workspace.</p></div>
           <form className="ide-project-form" onSubmit={(event) => void submitAuth(event)}>
             {authMode === "register" && <label>Display name<input value={displayName} onChange={(event) => setDisplayName(event.target.value)} maxLength={120} required /></label>}
             <label>Email<input type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} maxLength={254} required /></label>
@@ -140,7 +238,7 @@ export default function ProjectBuilderPanel() {
       ) : (
         <>
           <div className="ide-account-bar"><span><strong>{account.display_name}</strong><small>{account.email}</small></span><button className="secondary" onClick={() => void logout()} disabled={saving}>Sign out</button></div>
-          <p className="muted">Create and manage projects in your private local workspace. Source-file operations and code execution are separate, controlled capabilities.</p>
+          <p className="muted">Create projects and edit UTF-8 text files in your private local workspace. Code execution and compiler access are not enabled.</p>
           <div className="ide-project-layout">
             <form className="ide-project-form" onSubmit={(event) => void createProject(event)}>
               <h3>New project</h3>
@@ -172,7 +270,28 @@ export default function ProjectBuilderPanel() {
               </div>}
             </div>
           </div>
-          <p className="ide-project-safety">ACCOUNT-ISOLATED WORKSPACE · SQLite metadata · No project directories or source files created · No compiler or user code executed.</p>
+          {selected && <section className="ide-file-workspace">
+            <div className="ide-file-heading"><div><p className="eyebrow">PROJECT FILES</p><h3>File Explorer & Text Editor</h3></div>
+              {workspaceReady && <button className="secondary" onClick={() => void loadFiles(selectedId)} disabled={filesLoading || fileBusy}>Reload files</button>}
+            </div>
+            {!workspaceReady ? <div className="ide-workspace-init"><p className="muted">This project does not have a file workspace yet.</p><button onClick={() => void initializeWorkspace()} disabled={fileBusy}>{fileBusy ? "Preparing…" : "Initialize workspace"}</button></div> : (
+              <div className="ide-file-layout">
+                <aside className="ide-file-list">
+                  <div className="subheading">Files · {files.length}</div>
+                  {filesLoading && <p className="muted">Loading…</p>}
+                  {!filesLoading && files.length === 0 && <p className="muted">No files. Create one in the editor.</p>}
+                  {files.map((file) => <button type="button" key={file.path} className={file.path === activeFilePath ? "ide-file-entry active" : "ide-file-entry"} onClick={() => void openFile(file.path)}>{file.path}<small>{file.size.toLocaleString()} B</small></button>)}
+                </aside>
+                <div className="ide-editor">
+                  <label>Relative file path<input value={activeFilePath} onChange={(event) => setActiveFilePath(event.target.value)} maxLength={512} placeholder="src/main.py" /></label>
+                  <textarea value={fileContent} onChange={(event) => setFileContent(event.target.value)} rows={18} maxLength={1_000_000} spellCheck={false} placeholder="Write UTF-8 source or text here…" />
+                  <div className="ide-editor-actions"><button onClick={() => { setActiveFilePath(""); setFileContent(""); setFileMessage(""); }} disabled={fileBusy}>New file</button><button onClick={() => void saveFile()} disabled={fileBusy || !activeFilePath.trim()}>{fileBusy ? "Saving…" : "Save file"}</button></div>
+                </div>
+              </div>
+            )}
+            {fileMessage && <p className="ide-file-message" role="status">{fileMessage}</p>}
+            <p className="ide-project-safety">PRIVATE ACCOUNT WORKSPACE · Relative paths only · UTF-8 text files up to 1 MB · Symlinks and path traversal rejected · No code execution.</p>
+          </section>}
         </>
       )}
     </section>
