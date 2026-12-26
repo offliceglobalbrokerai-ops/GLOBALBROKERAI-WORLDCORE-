@@ -456,7 +456,8 @@ def create_app(
         return kernel.health.report()
 
     @application.post("/omega/brain/plan", tags=["omega"])
-    def omega_brain_plan(payload: OmegaBrainPlanRequest) -> dict[str, object]:
+    def omega_brain_plan(request: Request, payload: OmegaBrainPlanRequest) -> dict[str, object]:
+        require_admin(request);
         try:
             return omega.plan_objective(payload.objective)
         except (ValueError, TypeError) as exc:
@@ -465,7 +466,8 @@ def create_app(
             raise HTTPException(status_code=409, detail=str(exc)) from exc
 
     @application.post("/omega/decisions/prioritize", tags=["omega"])
-    def omega_prioritize_tasks(payload: OmegaTaskPrioritizeRequest) -> dict[str, object]:
+    def omega_prioritize_tasks(request: Request, payload: OmegaTaskPrioritizeRequest) -> dict[str, object]:
+        require_admin(request);
         try:
             return omega.prioritize_tasks([item.model_dump() for item in payload.tasks])
         except (ValueError, TypeError) as exc:
@@ -474,7 +476,8 @@ def create_app(
             raise HTTPException(status_code=409, detail=str(exc)) from exc
 
     @application.post("/omega/decisions/evaluate", tags=["omega"])
-    def omega_evaluate_decision(payload: OmegaDecisionEvaluateRequest) -> dict[str, object]:
+    def omega_evaluate_decision(request: Request, payload: OmegaDecisionEvaluateRequest) -> dict[str, object]:
+        require_admin(request);
         try:
             return omega.evaluate_decision(
                 payload.subject,
@@ -488,29 +491,34 @@ def create_app(
             raise HTTPException(status_code=409, detail=str(exc)) from exc
 
     @application.post("/omega/context/decisions", status_code=201, tags=["omega"])
-    def omega_record_decision(payload: OmegaDecisionRequest):
+    def omega_record_decision(request: Request, payload: OmegaDecisionRequest):
+        require_admin(request);
         try:
             return omega.record_decision(**payload.model_dump())
         except (ValueError, TypeError) as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
 
     @application.get("/omega/context/decisions", tags=["omega"])
-    def omega_list_decisions(subject: str | None = None, limit: int = Query(default=100, ge=1, le=500)):
+    def omega_list_decisions(request: Request, subject: str | None = None, limit: int = Query(default=100, ge=1, le=500)):
+        require_admin(request);
         return {"decisions": omega.list_decisions(subject, limit)}
 
     @application.post("/omega/context/module-relations", status_code=201, tags=["omega"])
-    def omega_link_modules(payload: OmegaModuleRelationRequest):
+    def omega_link_modules(request: Request, payload: OmegaModuleRelationRequest):
+        require_admin(request);
         try:
             return omega.link_modules(**payload.model_dump())
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
 
     @application.get("/omega/context/module-relations", tags=["omega"])
-    def omega_list_module_relations(module_id: str | None = None, limit: int = Query(default=100, ge=1, le=500)):
+    def omega_list_module_relations(request: Request, module_id: str | None = None, limit: int = Query(default=100, ge=1, le=500)):
+        require_admin(request);
         return {"relations": omega.list_module_relations(module_id, limit)}
 
     @application.get("/omega/context/module-graph", tags=["omega"])
-    def omega_module_dependency_graph():
+    def omega_module_dependency_graph(request: Request):
+        require_admin(request);
         return omega.module_dependency_graph()
 
     @application.post("/omega/context/agent-tasks/{task_id}/review", tags=["omega"])
@@ -544,21 +552,24 @@ def create_app(
             raise HTTPException(status_code=404, detail=str(exc)) from exc
 
     @application.post("/omega/context/conflicts", status_code=201, tags=["omega"])
-    def omega_create_context_conflict(payload: OmegaConflictRequest):
+    def omega_create_context_conflict(request: Request, payload: OmegaConflictRequest):
+        require_admin(request);
         try:
             return omega.create_context_conflict(**payload.model_dump())
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
 
     @application.get("/omega/context/conflicts", tags=["omega"])
-    def omega_list_context_conflicts(status: str | None = None, limit: int = Query(default=100, ge=1, le=500)):
+    def omega_list_context_conflicts(request: Request, status: str | None = None, limit: int = Query(default=100, ge=1, le=500)):
+        require_admin(request);
         try:
             return {"conflicts": omega.list_context_conflicts(status, limit)}
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
 
     @application.post("/omega/context/conflicts/{conflict_id}/resolve", tags=["omega"])
-    def omega_resolve_context_conflict(conflict_id: str, payload: OmegaConflictResolution):
+    def omega_resolve_context_conflict(conflict_id: str, payload: OmegaConflictResolution, request: Request):
+        require_admin(request);
         try:
             return omega.resolve_context_conflict(conflict_id, **payload.model_dump())
         except KeyError as exc:
@@ -568,22 +579,26 @@ def create_app(
 
     @application.get("/omega/audit/history", tags=["omega"])
     def omega_audit_history(
+        request: Request,
         limit: int = Query(default=100, ge=1, le=500),
         action: str | None = Query(default=None, max_length=160),
         actor: str | None = Query(default=None, max_length=128),
         search: str | None = Query(default=None, max_length=300),
     ) -> dict[str, object]:
+        require_admin(request);
         try:
             return omega.audit_history(limit, action, actor, search)
         except (ValueError, TypeError) as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
 
     @application.get("/omega/audit/integrity", tags=["omega"])
-    def omega_audit_integrity() -> dict[str, object]:
+    def omega_audit_integrity(request: Request) -> dict[str, object]:
+        require_admin(request);
         return omega.audit_integrity()
 
     @application.get("/omega/agents", tags=["omega"])
-    def omega_agents():
+    def omega_agents(request: Request):
+        require_admin(request);
         from worldcore.agents import list_agents
         return {"agents": list_agents()}
 
@@ -749,7 +764,8 @@ def create_app(
         return omega.status(tenant_id=str(user["user_id"]))
 
     @application.post("/omega/modules/{module_id}/enable", tags=["omega"])
-    def omega_enable_module(module_id: str) -> dict[str, object]:
+    def omega_enable_module(module_id: str, request: Request) -> dict[str, object]:
+        require_admin(request);
         try:
             item = omega.enable_module(module_id)
         except KeyError as exc:
@@ -759,7 +775,8 @@ def create_app(
         return {"authority": "omega", "module_id": item.module_id, "state": item.state.value}
 
     @application.post("/omega/modules/{module_id}/disable", tags=["omega"])
-    def omega_disable_module(module_id: str) -> dict[str, object]:
+    def omega_disable_module(module_id: str, request: Request) -> dict[str, object]:
+        require_admin(request);
         try:
             item = omega.disable_module(module_id)
         except KeyError as exc:
@@ -769,11 +786,13 @@ def create_app(
         return {"authority": "omega", "module_id": item.module_id, "state": item.state.value}
 
     @application.get("/kernel/config", tags=["kernel"])
-    def list_kernel_config() -> dict[str, object]:
+    def list_kernel_config(request: Request) -> dict[str, object]:
+        require_admin(request);
         return {"settings": kernel.config.list()}
 
     @application.get("/kernel/config/{key}", tags=["kernel"])
-    def get_kernel_config(key: str) -> dict[str, object]:
+    def get_kernel_config(key: str, request: Request) -> dict[str, object]:
+        require_admin(request);
         try:
             setting = kernel.config.get(key)
         except ValueError as exc:
@@ -783,14 +802,16 @@ def create_app(
         return setting
 
     @application.put("/kernel/config/{key}", tags=["kernel"])
-    def set_kernel_config(key: str, payload: KernelConfigUpdate) -> dict[str, object]:
+    def set_kernel_config(key: str, payload: KernelConfigUpdate, request: Request) -> dict[str, object]:
+        require_admin(request);
         try:
             return kernel.config.set(key, payload.value)
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
 
     @application.delete("/kernel/config/{key}", tags=["kernel"])
-    def delete_kernel_config(key: str) -> dict[str, object]:
+    def delete_kernel_config(key: str, request: Request) -> dict[str, object]:
+        require_admin(request);
         try:
             deleted = kernel.config.delete(key)
         except ValueError as exc:
@@ -800,7 +821,8 @@ def create_app(
         return {"key": key, "deleted": True}
 
     @application.get("/kernel/status", tags=["kernel"])
-    def kernel_status() -> dict[str, object]:
+    def kernel_status(request: Request) -> dict[str, object]:
+        require_admin(request);
         modules = [
             item for item in kernel.list_modules()
             if item.module_id != application.state.ai_runtime_module_id
@@ -819,7 +841,8 @@ def create_app(
         }
 
     @application.get("/kernel/modules", tags=["kernel"])
-    def list_kernel_modules() -> dict[str, list[dict[str, object]]]:
+    def list_kernel_modules(request: Request) -> dict[str, list[dict[str, object]]]:
+        require_admin(request);
         return {
             "modules": [
                 {
@@ -834,7 +857,8 @@ def create_app(
         }
 
     @application.post("/kernel/modules", status_code=201, tags=["kernel"])
-    def register_kernel_module(payload: KernelModuleCreate) -> dict[str, object]:
+    def register_kernel_module(payload: KernelModuleCreate, request: Request) -> dict[str, object]:
+        require_admin(request);
         try:
             item = omega.register_module(
                 payload.module_id, payload.version, tuple(payload.dependencies)
@@ -849,7 +873,8 @@ def create_app(
         }
 
     @application.post("/kernel/modules/{module_id}/enable", tags=["kernel"])
-    def enable_kernel_module(module_id: str) -> dict[str, object]:
+    def enable_kernel_module(module_id: str, request: Request) -> dict[str, object]:
+        require_admin(request);
         try:
             item = omega.enable_module(module_id)
         except KeyError as exc:
@@ -859,7 +884,8 @@ def create_app(
         return {"module_id": item.module_id, "state": item.state.value}
 
     @application.post("/kernel/modules/{module_id}/disable", tags=["kernel"])
-    def disable_kernel_module(module_id: str) -> dict[str, object]:
+    def disable_kernel_module(module_id: str, request: Request) -> dict[str, object]:
+        require_admin(request);
         try:
             item = omega.disable_module(module_id)
         except KeyError as exc:
@@ -869,21 +895,26 @@ def create_app(
         return {"module_id": item.module_id, "state": item.state.value}
 
     @application.get("/kernel/audit", tags=["kernel"])
-    def list_kernel_audit(limit: int = Query(default=100, ge=1, le=500)) -> dict[str, object]:
+    def list_kernel_audit(request: Request, limit: int = Query(default=100, ge=1, le=500)) -> dict[str, object]:
+        require_admin(request);
         return {"entries": kernel.list_audit(limit)}
 
     @application.get("/kernel/audit/integrity", tags=["kernel"])
-    def kernel_audit_integrity() -> dict[str, object]:
+    def kernel_audit_integrity(request: Request) -> dict[str, object]:
+        require_admin(request);
         return kernel.audit_integrity()
 
     @application.get("/kernel/events", tags=["kernel"])
     def list_kernel_events(
+        request: Request,
         limit: int = Query(default=100, ge=1, le=500)
     ) -> dict[str, object]:
+        require_admin(request);
         return {"events": kernel.list_events(limit)}
 
     @application.delete("/kernel/modules/{module_id}", tags=["kernel"])
-    def unregister_kernel_module(module_id: str) -> dict[str, object]:
+    def unregister_kernel_module(module_id: str, request: Request) -> dict[str, object]:
+        require_admin(request);
         try:
             item = omega.unregister_module(module_id)
         except KeyError as exc:
@@ -893,7 +924,8 @@ def create_app(
         return {"module_id": item.module_id, "unregistered": True}
 
     @application.get("/kernel/capabilities", tags=["kernel"])
-    def list_kernel_capabilities(module_id: str | None = None) -> dict[str, object]:
+    def list_kernel_capabilities(request: Request, module_id: str | None = None) -> dict[str, object]:
+        require_admin(request);
         grants = kernel.list_capabilities(module_id)
         internal_id = application.state.ai_runtime_module_id
         if module_id == internal_id:
@@ -903,8 +935,9 @@ def create_app(
 
     @application.post("/kernel/modules/{module_id}/capabilities/grant", tags=["kernel"])
     def grant_kernel_capability(
-        module_id: str, payload: KernelCapabilityRequest
+        module_id: str, payload: KernelCapabilityRequest, request: Request
     ) -> dict[str, object]:
+        require_admin(request);
         try:
             changed = omega.grant_capability(module_id, payload.capability)
         except KeyError as exc:
@@ -915,8 +948,9 @@ def create_app(
 
     @application.post("/kernel/modules/{module_id}/capabilities/revoke", tags=["kernel"])
     def revoke_kernel_capability(
-        module_id: str, payload: KernelCapabilityRequest
+        module_id: str, payload: KernelCapabilityRequest, request: Request
     ) -> dict[str, object]:
+        require_admin(request);
         try:
             changed = omega.revoke_capability(module_id, payload.capability)
         except KeyError as exc:
@@ -1650,6 +1684,18 @@ def create_app(
             raise HTTPException(status_code=401, detail="Account session is invalid or expired",
                                 headers={"WWW-Authenticate": "Bearer"})
         return user, token.strip()
+
+
+    def require_admin(request: Request) -> None:
+        """Fail closed for global OMEGA/kernel administration unless an admin token is configured."""
+        if not admin_token:
+            raise HTTPException(
+                status_code=503,
+                detail="Global administration is disabled; configure WORLDCORE_API_TOKEN",
+            )
+        supplied = request.headers.get("authorization", "")
+        if not hmac.compare_digest(supplied, f"Bearer {admin_token}"):
+            raise HTTPException(status_code=403, detail="Global administrator token required")
 
 
     def require_jurisdiction_role(user_id: str, *roles: str) -> str:
