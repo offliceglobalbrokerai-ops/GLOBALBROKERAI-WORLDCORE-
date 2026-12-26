@@ -5,6 +5,7 @@ import IntelligencePanel from "./IntelligencePanel";
 import OmegaPanel from "./OmegaPanel";
 import BusinessOSPanel from "./BusinessOSPanel";
 import LanguageEcosystemPanel from "./LanguageEcosystemPanel";
+import WebDevelopmentPanel from "./WebDevelopmentPanel";
 import "./business-os.css";
 
 type Snapshot = {
@@ -117,6 +118,7 @@ function App() {
 
       <OmegaPanel />
       <LanguageEcosystemPanel />
+      <WebDevelopmentPanel />
 
       <section className="metrics">
         <Metric label="Tasks" value={counts.total} />
