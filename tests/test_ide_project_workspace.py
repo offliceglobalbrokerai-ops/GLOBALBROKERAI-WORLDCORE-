@@ -157,3 +157,14 @@ def test_workspace_rejects_symlinked_parent_directories(tmp_path):
     with pytest.raises(ProjectWorkspaceError, match="Symbolic links"):
         store.write_text("account-a", project_id, "linked/escape.txt", "blocked")
     assert list(outside.iterdir()) == []
+
+
+
+def test_omega_supervises_project_registry_and_workspace_services(tmp_path):
+    application = create_app(database_path=tmp_path / "omega-workspace.sqlite3")
+
+    assert application.state.omega._services["project_store"] is application.state.project_store
+    assert (
+        application.state.omega._services["project_workspace"]
+        is application.state.project_workspace
+    )
