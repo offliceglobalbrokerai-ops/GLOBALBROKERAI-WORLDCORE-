@@ -1,6 +1,27 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { api, setAccountToken, type AccountUser, type IDEProject, type IDEProjectFile, type IDEProjectFileVersion } from "./api";
 
+
+function escapeEditorHtml(value: string): string {
+  return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+}
+
+function highlightEditorSource(source: string): string {
+  const tokens = /(\/\*[\s\S]*?\*\/|\/\/[^\n]*|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`|\b(?:const|let|var|function|return|if|else|for|while|class|extends|new|import|from|export|default|async|await|try|catch|finally|throw|interface|type|enum|public|private|static|def|pass|in|not|and|or|None|True|False|self|print|SELECT|FROM|WHERE|INSERT|UPDATE|DELETE|CREATE|TABLE|JOIN|ON|AS)\b|\b\d+(?:\.\d+)?\b|<\/?[A-Za-z][^>]*>|[{}()[\];,.])/g;
+  return source.split(tokens).map((part) => {
+    if (!part) return "";
+    let color = "";
+    if (/^(\/\/|\/\*|#)/.test(part)) color = "#7f9b86";
+    else if (/^["'`]/.test(part)) color = "#d9b477";
+    else if (/^<\/?[A-Za-z]/.test(part)) color = "#78b9e8";
+    else if (/^\d/.test(part)) color = "#c5a4e8";
+    else if (/^(?:const|let|var|function|return|if|else|for|while|class|extends|new|import|from|export|default|async|await|try|catch|finally|throw|interface|type|enum|public|private|static|def|pass|in|not|and|or|None|True|False|self|print|SELECT|FROM|WHERE|INSERT|UPDATE|DELETE|CREATE|TABLE|JOIN|ON|AS)$/.test(part)) color = "#83b8ed";
+    else if (/^[{}()[\];,.]$/.test(part)) color = "#aab7c5";
+    const safe = escapeEditorHtml(part);
+    return color ? `<span style="color:${color}">${safe}</span>` : safe;
+  }).join("");
+}
+
 export default function ProjectBuilderPanel() {
   const [account, setAccount] = useState<AccountUser | null>(null);
   const [authMode, setAuthMode] = useState<"login" | "register">("login");
@@ -27,7 +48,7 @@ export default function ProjectBuilderPanel() {
   const [historyLoading, setHistoryLoading] = useState(false);
   const [restoringVersion, setRestoringVersion] = useState("");
   const [editorSearch, setEditorSearch] = useState("");
-  const [editorScrollTop, setEditorScrollTop] = useState(0);
+  const [editorScrollTop, setEditorScrollTop] = useState(0);\n  const [editorScrollLeft, setEditorScrollLeft] = useState(0);
   const editorRef = useRef<HTMLTextAreaElement>(null);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -49,6 +70,16 @@ export default function ProjectBuilderPanel() {
   const editorSearchCount = editorSearch
     ? fileContent.toLocaleLowerCase().split(editorSearch.toLocaleLowerCase()).length - 1
     : 0;
+
+  function formatJsonFile() {
+    try {
+      const formatted = JSON.stringify(JSON.parse(fileContent), null, 2);
+      setFileContent(fileContent.endsWith("\\n") ? formatted + "\\n" : formatted);
+      setFileMessage("JSON formatted locally · no code executed");
+    } catch (reason) {
+      setFileMessage(reason instanceof Error ? `JSON format error: ${reason.message}` : "Invalid JSON · formatting cancelled");
+    }
+  }
 
   function findEditorMatch(direction: 1 | -1) {
     const editor = editorRef.current;
@@ -434,6 +465,7 @@ export default function ProjectBuilderPanel() {
                   {renaming && <label>New file path<input value={renamePath} onChange={(event) => setRenamePath(event.target.value)} maxLength={512} placeholder="src/renamed.py" /></label>}
                   <div className="ide-editor-toolbar">
                     <span className="ide-editor-language">{editorLanguage}</span>
+                    {editorLanguage === "JSON" && <button type="button" className="secondary" onClick={formatJsonFile} disabled={!activeFilePath || fileBusy}>Format JSON</button>}
                     <label className="ide-editor-search"><span>Find</span><input aria-label="Find in file" value={editorSearch} onChange={(event) => setEditorSearch(event.target.value)} placeholder="Search in current file" /></label>
                     <span className="ide-editor-match-count">{editorSearchCount} matches</span>
                     <button type="button" className="secondary" onClick={() => findEditorMatch(-1)} disabled={!editorSearchCount}>Previous</button>
@@ -443,7 +475,10 @@ export default function ProjectBuilderPanel() {
                     <div className="ide-line-numbers" aria-hidden="true" style={{ transform: `translateY(-${editorScrollTop}px)` }}>
                       {Array.from({ length: editorLineCount }, (_, index) => <span key={index}>{index + 1}</span>)}
                     </div>
-                    <textarea ref={editorRef} value={fileContent} onChange={(event) => setFileContent(event.target.value)} onKeyDown={handleEditorKeyDown} onScroll={(event) => setEditorScrollTop(event.currentTarget.scrollTop)} rows={18} maxLength={1_000_000} spellCheck={false} wrap="off" aria-label="Source code editor" placeholder="Write UTF-8 source or text here…" />
+                    <div style={{ position: "relative", minWidth: 0, minHeight: 0, overflow: "hidden" }}>
+                      <pre aria-hidden="true" style={{ position: "absolute", inset: 0, margin: 0, padding: 10, overflow: "visible", width: "max-content", minWidth: "100%", color: "#e8edf5", font: "11px/1.55 ui-monospace, SFMono-Regular, Consolas, monospace", whiteSpace: "pre", tabSize: 2, pointerEvents: "none", transform: `translate(-${editorScrollLeft}px, -${editorScrollTop}px)` }}>{fileContent ? <span dangerouslySetInnerHTML={{ __html: highlightEditorSource(fileContent) }} /> : <span style={{ color: "#718194" }}>Write UTF-8 source or text here…</span>}</pre>
+                      <textarea ref={editorRef} value={fileContent} onChange={(event) => setFileContent(event.target.value)} onKeyDown={handleEditorKeyDown} onScroll={(event) => { setEditorScrollTop(event.currentTarget.scrollTop); setEditorScrollLeft(event.currentTarget.scrollLeft); }} rows={18} maxLength={1_000_000} spellCheck={false} wrap="off" aria-label="Source code editor" placeholder="" style={{ position: "absolute", inset: 0, width: "100%", height: "100%", color: "transparent", WebkitTextFillColor: "transparent", caretColor: "#f4f7fb", background: "transparent", zIndex: 1 }} />
+                    </div>
                   </div>
                   {activeFilePath && !renaming && (
                     <div className="ide-file-history">
