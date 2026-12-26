@@ -68,7 +68,7 @@ class OmegaDecisionRequest(BaseModel):
     subject: str = Field(min_length=1, max_length=300)
     decision: str = Field(min_length=1, max_length=2000)
     rationale: str = Field(default="", max_length=4000)
-    evidence: list[dict[str, object]] = Field(default_factory=list, max_length=50)
+    evidence: list[dict[str, object]] = Field(default_factory=list, max_items=50)
     actor: str = Field(default="operator", min_length=1, max_length=128)
 
 
@@ -80,12 +80,12 @@ class OmegaDecisionOption(BaseModel):
     reversibility: int = Field(ge=1, le=5)
     risk: int = Field(ge=1, le=5)
     cost: float = Field(default=0, ge=0)
-    evidence_refs: list[str] = Field(default_factory=list, max_length=30)
+    evidence_refs: list[str] = Field(default_factory=list, max_items=30)
     external_effect: bool = False
 
 
 class OmegaTaskPriorityItem(BaseModel):
-    task_id: str = Field(min_length=1, max_length=100)
+    task_id: str = Field(min_items=1, max_items=100)
     title: str = Field(min_length=1, max_length=200)
     state: str = Field(default="ready")
     impact: int = Field(ge=1, le=5)
@@ -96,12 +96,12 @@ class OmegaTaskPriorityItem(BaseModel):
 
 
 class OmegaTaskPrioritizeRequest(BaseModel):
-    tasks: list[OmegaTaskPriorityItem] = Field(min_length=1, max_length=100)
+    tasks: list[OmegaTaskPriorityItem] = Field(min_items=1, max_items=100)
 
 
 class OmegaDecisionEvaluateRequest(BaseModel):
     subject: str = Field(min_length=1, max_length=300)
-    options: list[OmegaDecisionOption] = Field(min_length=2, max_length=10)
+    options: list[OmegaDecisionOption] = Field(min_items=2, max_items=10)
     budget: float | None = Field(default=None, ge=0)
     actor: str = Field(default="operator", min_length=1, max_length=128)
 
@@ -109,14 +109,14 @@ class OmegaDecisionEvaluateRequest(BaseModel):
 class OmegaModuleRelationRequest(BaseModel):
     source_module: str = Field(min_length=1, max_length=200)
     target_module: str = Field(min_length=1, max_length=200)
-    relation: str = Field(min_length=1, max_length=100)
+    relation: str = Field(min_items=1, max_items=100)
     rationale: str = Field(default="", max_length=2000)
 
 
 class OmegaAgentReviewRequest(BaseModel):
     outcome: str = Field(pattern="^(accepted|rejected|needs_revision|pending)$")
     findings: str = Field(default="", max_length=5000)
-    evidence: list[dict[str, object]] = Field(default_factory=list, max_length=50)
+    evidence: list[dict[str, object]] = Field(default_factory=list, max_items=50)
     reviewer: str = Field(default="operator", min_length=1, max_length=128)
 
 
@@ -135,7 +135,7 @@ class OmegaConflictResolution(BaseModel):
 
 class TaskCreate(BaseModel):
     prompt: str = Field(min_length=1, max_length=100_000)
-    provider: str = Field(min_length=1, max_length=100)
+    provider: str = Field(min_items=1, max_items=100)
     model: str = Field(min_length=1, max_length=200)
 
 
@@ -184,14 +184,14 @@ class InvitationAccept(BaseModel):
     token: str = Field(min_length=20, max_length=200)
 
 class PluginCreate(BaseModel):
-    plugin_id: str = Field(min_length=1, max_length=100)
-    version: str = Field(min_length=1, max_length=100)
+    plugin_id: str = Field(min_items=1, max_items=100)
+    version: str = Field(min_items=1, max_items=100)
     description: str = Field(default="", max_length=500)
-    permissions: list[str] = Field(default_factory=list, max_length=50)
+    permissions: list[str] = Field(default_factory=list, max_items=50)
 
 
 class PluginPermission(BaseModel):
-    permission: str = Field(min_length=1, max_length=100)
+    permission: str = Field(min_items=1, max_items=100)
 
 
 class TenantPluginPackageInstall(BaseModel):
@@ -202,7 +202,7 @@ class TenantPluginPackageInstall(BaseModel):
 class PicoAnalyzeRequest(BaseModel):
     metric_id: str = Field(min_length=1, max_length=200)
     source: str = Field(min_length=1, max_length=200)
-    values: list[float] = Field(min_length=1, max_length=10_000)
+    values: list[float] = Field(min_items=1, max_items=10_000)
 
 
 class IntelligenceCSVImport(BaseModel):
@@ -220,16 +220,16 @@ class IntelligenceRecordCreate(BaseModel):
 
 
 class IntelligenceLinkCreate(BaseModel):
-    source_id: str = Field(min_length=1, max_length=100)
-    target_id: str = Field(min_length=1, max_length=100)
-    relation: str = Field(min_length=1, max_length=100)
+    source_id: str = Field(min_items=1, max_items=100)
+    target_id: str = Field(min_items=1, max_items=100)
+    relation: str = Field(min_items=1, max_items=100)
 
 
 class IntelligenceAgentCreate(BaseModel):
-    agent_id: str = Field(min_length=1, max_length=100)
+    agent_id: str = Field(min_items=1, max_items=100)
     name: str = Field(min_length=1, max_length=200)
     purpose: str = Field(default="", max_length=2000)
-    capabilities: list[str] = Field(default_factory=list, max_length=50)
+    capabilities: list[str] = Field(default_factory=list, max_items=50)
 
 
 class ApprovalCreate(BaseModel):
@@ -251,13 +251,13 @@ class IntelligenceEventCreate(BaseModel):
 
 
 class KernelModuleCreate(BaseModel):
-    module_id: str = Field(min_length=1, max_length=100)
-    version: str = Field(min_length=1, max_length=100)
-    dependencies: list[str] = Field(default_factory=list, max_length=50)
+    module_id: str = Field(min_items=1, max_items=100)
+    version: str = Field(min_items=1, max_items=100)
+    dependencies: list[str] = Field(default_factory=list, max_items=50)
 
 
 class KernelCapabilityRequest(BaseModel):
-    capability: str = Field(min_length=1, max_length=100)
+    capability: str = Field(min_items=1, max_items=100)
 
 
 class KernelConfigUpdate(BaseModel):
