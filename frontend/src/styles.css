@@ -164,3 +164,7 @@
 .ide-line-numbers span{height:17.05px;line-height:17.05px}
 .ide-code-editor textarea{height:100%;min-height:0!important;resize:none!important;overflow:auto;border:0!important;border-radius:0!important;padding:10px!important;background:transparent!important;color:#e8edf5;font:11px/1.55 ui-monospace,SFMono-Regular,Consolas,monospace!important;white-space:pre;tab-size:2;outline:none}
 @media(max-width:520px){.ide-editor-toolbar{align-items:stretch}.ide-editor-match-count{align-self:center}.ide-code-editor{grid-template-columns:34px minmax(0,1fr)}}
+
+.ide-editor-suggestions{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:8px 10px;border:1px solid #34495c;border-top:0;border-radius:0 0 7px 7px;background:#111d29}
+.ide-editor-suggestions>span{width:100%;color:#91a5b8;font-size:11px}
+.ide-editor-suggestions button{padding:4px 8px;font:11px ui-monospace,SFMono-Regular,Consolas,monospace}
