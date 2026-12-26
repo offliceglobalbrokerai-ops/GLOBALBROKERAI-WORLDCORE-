@@ -141,3 +141,17 @@ def test_global_omega_and_kernel_admin_accept_configured_admin_token(tmp_path, m
     assert client.get("/kernel/config", headers=headers).status_code == 200
     assert client.get("/omega/context/decisions", headers=headers).status_code == 200
     assert client.get("/kernel/config").status_code == 401
+
+    client.post("/auth/register", json={
+        "email": "ordinary@example.com",
+        "display_name": "Ordinary",
+        "password": "a-long-secure-password",
+    })
+    account_login = client.post("/auth/login", json={
+        "email": "ordinary@example.com",
+        "password": "a-long-secure-password",
+    })
+    account_headers = {
+        "Authorization": f"Bearer {account_login.json()['access_token']}"
+    }
+    assert client.get("/kernel/config", headers=account_headers).status_code == 401
