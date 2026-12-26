@@ -1,0 +1,136 @@
+"""Account-isolated, text-only project workspaces.
+
+The workspace API never executes project files or invokes tools. Paths are
+relative to a per-account project root and symlinks are rejected.
+"""
+from __future__ import annotations
+
+import hashlib
+import os
+from pathlib import Path, PurePosixPath
+from typing import Any
+from uuid import UUID
+
+
+MAX_TEXT_BYTES = 1_000_000
+MAX_FILES = 500
+
+
+class ProjectWorkspaceError(ValueError):
+    """Raised when a workspace operation violates its path or content policy."""
+
+
+class ProjectWorkspaceStore:
+    """Manage a bounded set of text files under a local project workspace root."""
+
+    def __init__(self, root: str | Path) -> None:
+        self.root = Path(root).expanduser().resolve()
+
+    @staticmethod
+    def _project_key(project_id: str) -> str:
+        try:
+            return str(UUID(project_id))
+        except (ValueError, TypeError, AttributeError) as exc:
+            raise ProjectWorkspaceError("Invalid project identifier") from exc
+
+    def _workspace(self, user_id: str, project_id: str) -> Path:
+        if not isinstance(user_id, str) or not user_id.strip() or len(user_id) > 200:
+            raise ProjectWorkspaceError("Invalid account identifier")
+        account_key = hashlib.sha256(user_id.encode("utf-8")).hexdigest()
+        return self.root / account_key / self._project_key(project_id)
+
+    def initialize(self, user_id: str, project_id: str) -> dict[str, Any]:
+        workspace = self._workspace(user_id, project_id)
+        workspace.mkdir(parents=True, exist_ok=True)
+        resolved = workspace.resolve()
+        if not resolved.is_relative_to(self.root):
+            raise ProjectWorkspaceError("Workspace path is outside the configured root")
+        return {"initialized": True, "file_count": 0, "max_file_bytes": MAX_TEXT_BYTES}
+
+    @staticmethod
+    def _relative_path(path: str) -> PurePosixPath:
+        if not isinstance(path, str) or not path or len(path) > 512:
+            raise ProjectWorkspaceError("A relative file path is required")
+        if "\x00" in path or "\\" in path:
+            raise ProjectWorkspaceError("Invalid file path")
+        relative = PurePosixPath(path)
+        if relative.is_absolute() or any(part in {"", ".", "..", ".git"} for part in relative.parts):
+            raise ProjectWorkspaceError("File path must stay inside the project workspace")
+        return relative
+
+    def _target(self, workspace: Path, relative: PurePosixPath, *, create_parents: bool = False) -> Path:
+        if not workspace.exists() or not workspace.is_dir():
+            raise FileNotFoundError("Project workspace is not initialized")
+        resolved_workspace = workspace.resolve()
+        current = resolved_workspace
+        for part in relative.parts[:-1]:
+            current = current / part
+            if current.is_symlink():
+                raise ProjectWorkspaceError("Symbolic links are not allowed in project workspaces")
+            if create_parents:
+                current.mkdir(exist_ok=True)
+            elif not current.exists():
+                raise FileNotFoundError("File not found")
+            if not current.is_dir():
+                raise ProjectWorkspaceError("A file blocks the requested directory path")
+            if not current.resolve().is_relative_to(resolved_workspace):
+                raise ProjectWorkspaceError("File path escapes the project workspace")
+        target = current / relative.parts[-1]
+        if target.is_symlink():
+            raise ProjectWorkspaceError("Symbolic links are not allowed in project workspaces")
+        if not target.resolve(strict=False).is_relative_to(resolved_workspace):
+            raise ProjectWorkspaceError("File path escapes the project workspace")
+        return target
+
+    def list_files(self, user_id: str, project_id: str) -> dict[str, Any]:
+        workspace = self._workspace(user_id, project_id)
+        if not workspace.exists():
+            raise FileNotFoundError("Project workspace is not initialized")
+        files: list[dict[str, Any]] = []
+        for current, directories, filenames in os.walk(workspace, followlinks=False):
+            current_path = Path(current)
+            directories[:] = sorted(
+                name for name in directories
+                if name != ".git" and not (current_path / name).is_symlink()
+            )
+            for filename in sorted(filenames):
+                target = current_path / filename
+                if target.is_symlink() or not target.is_file():
+                    continue
+                try:
+                    relative = target.relative_to(workspace).as_posix()
+                    stat = target.stat()
+                except (OSError, ValueError):
+                    continue
+                files.append({"path": relative, "size": stat.st_size})
+                if len(files) >= MAX_FILES:
+                    return {"files": files, "truncated": True, "limit": MAX_FILES}
+        return {"files": files, "truncated": False, "limit": MAX_FILES}
+
+    def read_text(self, user_id: str, project_id: str, path: str) -> dict[str, Any]:
+        workspace = self._workspace(user_id, project_id)
+        relative = self._relative_path(path)
+        target = self._target(workspace, relative)
+        if not target.exists() or not target.is_file():
+            raise FileNotFoundError("File not found")
+        if target.stat().st_size > MAX_TEXT_BYTES:
+            raise ProjectWorkspaceError("File exceeds the 1 MB text-file limit")
+        try:
+            content = target.read_text(encoding="utf-8")
+        except UnicodeDecodeError as exc:
+            raise ProjectWorkspaceError("Only UTF-8 text files are supported") from exc
+        return {"path": relative.as_posix(), "content": content, "size": target.stat().st_size}
+
+    def write_text(self, user_id: str, project_id: str, path: str, content: str) -> dict[str, Any]:
+        if not isinstance(content, str):
+            raise ProjectWorkspaceError("File content must be text")
+        encoded = content.encode("utf-8")
+        if len(encoded) > MAX_TEXT_BYTES:
+            raise ProjectWorkspaceError("File exceeds the 1 MB text-file limit")
+        workspace = self._workspace(user_id, project_id)
+        relative = self._relative_path(path)
+        target = self._target(workspace, relative, create_parents=True)
+        if target.exists() and not target.is_file():
+            raise ProjectWorkspaceError("Target path is not a regular file")
+        target.write_text(content, encoding="utf-8")
+        return {"path": relative.as_posix(), "size": len(encoded), "saved": True}
