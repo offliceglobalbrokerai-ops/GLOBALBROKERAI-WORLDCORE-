@@ -66,3 +66,18 @@ These commands are required local validation, not a claim that the tests have al
 Frontend validation from `frontend/`: `npm run build`. The panel consumes the read-only catalogue only; project creation, compilation and execution remain separate future capabilities.
 
 No GitHub Actions workflow is required or added.
+
+
+## WORLDCORE IDE Project Builder
+
+The local IDE now exposes a metadata-only project registry:
+
+- `GET /projects`: list projects in the local workspace.
+- `POST /projects`: create a project record with name, description, language and framework.
+- `GET /projects/{project_id}`: read one project record.
+- `worldcore/project_store.py`: SQLite-backed registry with case-insensitive unique names per workspace.
+- `frontend/src/ProjectBuilderPanel.tsx`: project creation form, project list and metadata detail view.
+
+Project creation does not create project directories, write source files, install dependencies, invoke compilers, start services or execute code. Records are stored in the same local SQLite database configured for WORLDCORE. Workspace identifiers are isolated at the store layer; authenticated multi-user ownership and file-system workspaces remain future work.
+
+Focused regression coverage is in `tests/test_ide_projects.py`. Run it with `pytest tests/test_ide_projects.py` from the repository root.
