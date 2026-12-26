@@ -172,3 +172,24 @@ def test_execution_payload_rejects_non_json_and_oversized_data(tmp_path):
     finally:
         omega.execution_function_runtime.tasks.close()
         kernel.close()
+
+def test_evidence_inventory_covers_all_1300_registered_subfunctions(tmp_path):
+    kernel = Kernel(tmp_path / "omega-evidence-inventory.db")
+    omega = OmegaControlPlane(kernel)
+    try:
+        catalog = omega.list_functions()
+        assert catalog["main_function_count"] == 5
+        assert catalog["total_subfunction_count"] == 1300
+        assert catalog["all_links_valid"] is True
+
+        synchronized = omega.synchronize_subfunction_evidence()
+        assert synchronized["registered_count"] == 1300
+        assert synchronized["evidence_count"] == 1300
+
+        evidence = omega.validate_subfunction_evidence_links()
+        assert evidence["valid"] is True
+        assert evidence["expected_count"] == 1300
+        assert evidence["evidence_count"] == 1300
+    finally:
+        omega.execution_function_runtime.tasks.close()
+        kernel.close()
