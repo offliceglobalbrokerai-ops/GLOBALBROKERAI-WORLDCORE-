@@ -72,12 +72,14 @@ No GitHub Actions workflow is required or added.
 
 The local IDE now exposes a metadata-only project registry:
 
-- `GET /projects`: list projects in the local workspace.
-- `POST /projects`: create a project record with name, description, language and framework.
-- `GET /projects/{project_id}`: read one project record.
+- `GET /projects`: list projects in the authenticated account's private workspace.
+- `POST /projects`: create a project record with name, description, language and framework in the authenticated account's workspace.
+- `GET /projects/{project_id}`: read one project record only when it belongs to the authenticated account.
+- All project routes require a valid account bearer session; project ownership is derived from the authenticated user ID, never from a caller-supplied workspace ID.
+- WORLDCORE IDE includes account registration/sign-in and keeps the account token in session-scoped browser storage; it sends that token only to account-session and project endpoints.
 - `worldcore/project_store.py`: SQLite-backed registry with case-insensitive unique names per workspace.
 - `frontend/src/ProjectBuilderPanel.tsx`: project creation form, project list and metadata detail view.
 
-Project creation does not create project directories, write source files, install dependencies, invoke compilers, start services or execute code. Records are stored in the same local SQLite database configured for WORLDCORE. Workspace identifiers are isolated at the store layer; authenticated multi-user ownership and file-system workspaces remain future work.
+Project creation does not create project directories, write source files, install dependencies, invoke compilers, start services or execute code. Unauthenticated requests are rejected and one account cannot list or open another account's project records. Records are stored in the same local SQLite database configured for WORLDCORE. Workspace identifiers are isolated at the store and API layers. Authenticated ownership is enforced for project endpoints. Controlled file-system workspaces remain future work.
 
 Focused regression coverage is in `tests/test_ide_projects.py`. Run it with `pytest tests/test_ide_projects.py` from the repository root.
