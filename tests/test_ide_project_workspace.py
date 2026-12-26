@@ -1,0 +1,128 @@
+from __future__ import annotations
+
+import pytest
+from fastapi.testclient import TestClient
+
+from worldcore.app import create_app
+from worldcore.project_workspace import ProjectWorkspaceError, ProjectWorkspaceStore
+
+
+def test_workspace_initializes_and_round_trips_utf8_text(tmp_path):
+    store = ProjectWorkspaceStore(tmp_path / "workspaces")
+    store.initialize("account-a", "11111111-1111-4111-8111-111111111111")
+
+    saved = store.write_text(
+        "account-a",
+        "11111111-1111-4111-8111-111111111111",
+        "src/main.py",
+        'print("Ahoj světe")\n',
+    )
+    loaded = store.read_text(
+        "account-a",
+        "11111111-1111-4111-8111-111111111111",
+        "src/main.py",
+    )
+    listing = store.list_files("account-a", "11111111-1111-4111-8111-111111111111")
+
+    assert saved["saved"] is True
+    assert loaded["content"] == 'print("Ahoj světe")\n'
+    assert listing["files"] == [{"path": "src/main.py", "size": len(loaded["content"].encode())}]
+    assert str(tmp_path) not in str(listing)
+
+
+@pytest.mark.parametrize("path", ["../outside.txt", "/etc/passwd", "src/../escape", ".", "src//main.py", "src\\main.py", ".git/config"])
+def test_workspace_rejects_unsafe_paths(tmp_path, path):
+    store = ProjectWorkspaceStore(tmp_path / "workspaces")
+    project_id = "22222222-2222-4222-8222-222222222222"
+    store.initialize("account-a", project_id)
+
+    with pytest.raises(ProjectWorkspaceError):
+        store.write_text("account-a", project_id, path, "blocked")
+
+
+def test_workspace_isolates_accounts_and_rejects_unknown_projects(tmp_path):
+    store = ProjectWorkspaceStore(tmp_path / "workspaces")
+    project_id = "33333333-3333-4333-8333-333333333333"
+    store.initialize("account-a", project_id)
+    store.write_text("account-a", project_id, "notes.txt", "private")
+
+    assert store.list_files("account-b", project_id)["files"] == []
+    with pytest.raises(FileNotFoundError):
+        store.read_text("account-b", project_id, "notes.txt")
+
+
+def test_workspace_enforces_text_file_size_limit(tmp_path):
+    store = ProjectWorkspaceStore(tmp_path / "workspaces")
+    project_id = "44444444-4444-4444-8444-444444444444"
+    store.initialize("account-a", project_id)
+
+    with pytest.raises(ProjectWorkspaceError, match="1 MB"):
+        store.write_text("account-a", project_id, "large.txt", "x" * 1_000_001)
+
+
+def _authenticated_client(database_path, email: str) -> TestClient:
+    client = TestClient(create_app(database_path=database_path))
+    registered = client.post(
+        "/auth/register",
+        json={
+            "email": email,
+            "display_name": "Workspace Owner",
+            "password": "Secure-test-password-2026",
+        },
+    )
+    assert registered.status_code == 201
+    logged_in = client.post(
+        "/auth/login",
+        json={"email": email, "password": "Secure-test-password-2026"},
+    )
+    assert logged_in.status_code == 200
+    client.headers.update({"Authorization": f"Bearer {logged_in.json()['access_token']}"})
+    return client
+
+
+def test_project_workspace_api_requires_ownership_and_supports_text_files(tmp_path, monkeypatch):
+    monkeypatch.delenv("WORLDCORE_API_TOKEN", raising=False)
+    monkeypatch.delenv("WORLDCORE_READ_TOKEN", raising=False)
+    database = tmp_path / "workspace-api.sqlite3"
+    owner = _authenticated_client(database, "workspace-owner@example.test")
+    other = _authenticated_client(database, "workspace-other@example.test")
+
+    created = owner.post(
+        "/projects", json={"name": "Editor demo", "language": "Python"}
+    )
+    assert created.status_code == 201
+    project_id = created.json()["project_id"]
+
+    assert owner.post(f"/projects/{project_id}/workspace").status_code == 200
+    saved = owner.put(
+        f"/projects/{project_id}/files/content",
+        json={"path": "src/app.py", "content": 'print("hello")\n'},
+    )
+    assert saved.status_code == 200
+    assert owner.get(
+        f"/projects/{project_id}/files/content", params={"path": "src/app.py"}
+    ).json()["content"] == 'print("hello")\n'
+    assert owner.get(f"/projects/{project_id}/files").json()["files"][0]["path"] == "src/app.py"
+
+    assert other.get(f"/projects/{project_id}/files").status_code == 404
+    assert other.post(f"/projects/{project_id}/workspace").status_code == 404
+
+
+def test_project_workspace_api_rejects_traversal_and_unauthenticated_access(tmp_path, monkeypatch):
+    monkeypatch.delenv("WORLDCORE_API_TOKEN", raising=False)
+    monkeypatch.delenv("WORLDCORE_READ_TOKEN", raising=False)
+    client = _authenticated_client(tmp_path / "workspace-api.sqlite3", "workspace-api@example.test")
+    created = client.post(
+        "/projects", json={"name": "Path checks", "language": "Python"}
+    )
+    project_id = created.json()["project_id"]
+    client.post(f"/projects/{project_id}/workspace")
+
+    traversal = client.put(
+        f"/projects/{project_id}/files/content",
+        json={"path": "../outside.txt", "content": "blocked"},
+    )
+    assert traversal.status_code == 422
+
+    anonymous = TestClient(create_app(database_path=tmp_path / "workspace-api.sqlite3"))
+    assert anonymous.get(f"/projects/{project_id}/files").status_code == 401
