@@ -58,7 +58,8 @@ class OmegaContextStore:
                     findings TEXT NOT NULL,
                     evidence TEXT NOT NULL,
                     reviewer TEXT NOT NULL,
-                    created_at TEXT NOT NULL
+                    created_at TEXT NOT NULL,
+                    tenant_id TEXT NOT NULL DEFAULT 'system'
                 );
                 CREATE INDEX IF NOT EXISTS idx_omega_agent_reviews_task
                     ON omega_agent_reviews(task_id, created_at);
@@ -78,6 +79,23 @@ class OmegaContextStore:
                     ON omega_context_conflicts(status, severity, created_at);
                 """
             )
+
+            review_columns = {
+                row["name"] for row in self._connect().execute(
+                    "PRAGMA table_info(omega_agent_reviews)"
+                ).fetchall()
+            }
+            if "tenant_id" not in review_columns:
+                with self._connect() as migration_db:
+                    migration_db.execute(
+                        "ALTER TABLE omega_agent_reviews "
+                        "ADD COLUMN tenant_id TEXT NOT NULL DEFAULT 'system'"
+                    )
+            with self._connect() as index_db:
+                index_db.execute(
+                    "CREATE INDEX IF NOT EXISTS idx_omega_agent_reviews_tenant_task "
+                    "ON omega_agent_reviews(tenant_id, task_id, created_at)"
+                )
 
     def _connect(self) -> sqlite3.Connection:
         if self._memory_uri is not None:
@@ -194,6 +212,7 @@ class OmegaContextStore:
     def record_agent_review(
         self, task_id: str, agent_id: str, outcome: str, findings: str = "",
         evidence: list[dict[str, Any]] | None = None, reviewer: str = "omega",
+        tenant_id: str = "system",
     ) -> dict[str, Any]:
         if not task_id.strip() or not agent_id.strip() or not reviewer.strip():
             raise ValueError("task_id, agent_id and reviewer are required")
@@ -206,28 +225,39 @@ class OmegaContextStore:
             "review_id": review_id, "task_id": task_id.strip(),
             "agent_id": agent_id.strip(), "outcome": outcome, "findings": findings,
             "evidence": evidence or [], "reviewer": reviewer.strip(), "created_at": now,
+            "tenant_id": tenant_id.strip() if tenant_id.strip() else "system",
         }
         with self._connect() as db:
             db.execute(
-                "INSERT INTO omega_agent_reviews VALUES (?,?,?,?,?,?,?,?)",
+                """INSERT INTO omega_agent_reviews
+                   (review_id,task_id,agent_id,outcome,findings,evidence,reviewer,created_at,tenant_id)
+                   VALUES (?,?,?,?,?,?,?,?,?)""",
                 (review_id, item["task_id"], item["agent_id"], outcome, findings,
-                 self._json(evidence or []), reviewer.strip(), now),
+                 self._json(evidence or []), reviewer.strip(), now, item["tenant_id"]),
             )
         return item
 
-    def list_agent_reviews(self, task_id: str | None = None, limit: int = 100) -> list[dict[str, Any]]:
+    def list_agent_reviews(
+        self, task_id: str | None = None, limit: int = 100,
+        tenant_id: str | None = None,
+    ) -> list[dict[str, Any]]:
         if not 1 <= limit <= 500:
             raise ValueError("limit must be between 1 and 500")
         with self._connect() as db:
-            if task_id:
-                rows = db.execute(
-                    "SELECT * FROM omega_agent_reviews WHERE task_id=? "
-                    "ORDER BY created_at DESC LIMIT ?", (task_id, limit)
-                ).fetchall()
-            else:
-                rows = db.execute(
-                    "SELECT * FROM omega_agent_reviews ORDER BY created_at DESC LIMIT ?", (limit,)
-                ).fetchall()
+            clauses = []
+            parameters: list[Any] = []
+            if task_id is not None:
+                clauses.append("task_id=?")
+                parameters.append(task_id)
+            if tenant_id is not None:
+                clauses.append("tenant_id=?")
+                parameters.append(tenant_id)
+            where = f" WHERE {' AND '.join(clauses)}" if clauses else ""
+            rows = db.execute(
+                f"SELECT * FROM omega_agent_reviews{where} "
+                "ORDER BY created_at DESC LIMIT ?",
+                (*parameters, limit),
+            ).fetchall()
         return [{**dict(row), "evidence": json.loads(row["evidence"])} for row in rows]
 
     def create_conflict(
