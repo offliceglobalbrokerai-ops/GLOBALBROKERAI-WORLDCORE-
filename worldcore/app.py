@@ -18,6 +18,7 @@ from worldcore.ai.providers import OllamaProvider
 from worldcore.ai.worker import TaskWorker
 from worldcore.agent_adapter import register_ai_agent_handlers
 from worldcore.database import TaskStore
+from worldcore.project_store import ProjectStore
 from worldcore.entitlements import feature_catalogue, trusted_premium_grants
 from worldcore.intelligence import IntelligenceStore
 from worldcore.intelligence_io import IntelligenceIO
@@ -138,6 +139,13 @@ class TaskCreate(BaseModel):
     prompt: str = Field(min_length=1, max_length=100_000)
     provider: str = Field(min_length=1, max_length=100)
     model: str = Field(min_length=1, max_length=200)
+
+
+class IDEProjectCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+    description: str = Field(default="", max_length=1000)
+    language: str = Field(min_length=1, max_length=80)
+    framework: str = Field(default="", max_length=80)
 
 
 class AuthRegister(BaseModel):
@@ -355,6 +363,7 @@ def create_app(
     application.state.tenant_access = TenantAccessService(application.state.organization_access)
     application.state.auth_rate_limiter = AuthRateLimiter(limit=10, window_seconds=60)
     application.state.task_store = TaskStore(database_path)
+    application.state.project_store = ProjectStore(database_path)
     application.state.task_worker = TaskWorker(application.state.task_store, orchestrator)
     application.state.pico_store = PicoStore(database_path)
     application.state.intelligence_store = IntelligenceStore(database_path)
@@ -467,6 +476,32 @@ def create_app(
     def web_development_catalogue() -> dict[str, object]:
         """Expose the read-only Web Development Engine tree and local toolchain status."""
         return application.state.web_development.snapshot()
+
+    @application.get("/projects", tags=["ide-projects"])
+    def list_ide_projects(limit: int = Query(default=100, ge=1, le=200)) -> dict[str, object]:
+        """List metadata-only projects in the local IDE workspace."""
+        return {"projects": application.state.project_store.list_projects(limit=limit)}
+
+    @application.post("/projects", status_code=201, tags=["ide-projects"])
+    def create_ide_project(payload: IDEProjectCreate) -> dict[str, object]:
+        """Create a local project record; no files or executable code are created."""
+        try:
+            return application.state.project_store.create_project(
+                name=payload.name,
+                description=payload.description,
+                language=payload.language,
+                framework=payload.framework,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+    @application.get("/projects/{project_id}", tags=["ide-projects"])
+    def get_ide_project(project_id: str) -> dict[str, object]:
+        """Return one project metadata record from the local IDE workspace."""
+        project = application.state.project_store.get_project(project_id)
+        if project is None:
+            raise HTTPException(status_code=404, detail="Project not found")
+        return project
 
     @application.get("/kernel/health", tags=["kernel"])
     def kernel_health() -> dict[str, object]:
