@@ -97,6 +97,7 @@ export default function ProjectBuilderPanel() {
     try {
       const formatted = JSON.stringify(JSON.parse(fileContent), null, 2);
       setFileContent(fileContent.endsWith("\n") ? formatted + "\n" : formatted);
+      setEditorCursor(0);
       setFileMessage("JSON formatted locally · no code executed");
     } catch (reason) {
       setFileMessage(reason instanceof Error ? `JSON format error: ${reason.message}` : "Invalid JSON · formatting cancelled");
@@ -348,6 +349,7 @@ export default function ProjectBuilderPanel() {
       const result = await api.restoreProjectFileVersion(selectedId, activeFilePath, version.version_id);
       const current = await api.readProjectFile(selectedId, activeFilePath);
       setFileContent(current.content);
+      setEditorCursor(0);
       await loadFileHistory(selectedId, activeFilePath);
       setFileMessage(`Version restored · ${result.size} bytes`);
     } catch (reason) {
@@ -366,6 +368,7 @@ export default function ProjectBuilderPanel() {
       const result = await api.readProjectFile(selectedId, path);
       setActiveFilePath(result.path);
       setFileContent(result.content);
+      setEditorCursor(0);
       setEditorSearch("");
       setEditorScrollTop(0);
       await loadFileHistory(selectedId, result.path);
@@ -407,6 +410,7 @@ export default function ProjectBuilderPanel() {
       await api.deleteProjectFile(selectedId, activeFilePath);
       setActiveFilePath("");
       setFileContent("");
+      setEditorCursor(0);
       setFileVersions([]);
       setRenamePath("");
       setRenaming(false);
