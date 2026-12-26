@@ -316,3 +316,44 @@ def test_workspace_history_rejects_invalid_version_and_path_traversal(tmp_path):
         store.list_versions("account-a", project_id, "../outside.txt")
     with pytest.raises(ProjectWorkspaceError):
         store.restore_version("account-a", project_id, "safe.txt", "not-a-uuid")
+
+
+
+def test_project_file_history_and_restore_api_require_project_ownership(tmp_path, monkeypatch):
+    monkeypatch.delenv("WORLDCORE_API_TOKEN", raising=False)
+    monkeypatch.delenv("WORLDCORE_READ_TOKEN", raising=False)
+    owner = _authenticated_client(
+        tmp_path / "history-api.sqlite3", "history-owner@example.test"
+    )
+    other = _authenticated_client(
+        tmp_path / "history-api.sqlite3", "history-other@example.test"
+    )
+    created = owner.post(
+        "/projects", json={"name": "History", "language": "Python"}
+    )
+    project_id = created.json()["project_id"]
+    assert owner.post(f"/projects/{project_id}/workspace").status_code == 200
+    for content in ("original", "updated"):
+        response = owner.put(
+            f"/projects/{project_id}/files/content",
+            json={"path": "main.py", "content": content},
+        )
+        assert response.status_code == 200
+
+    history = owner.get(
+        f"/projects/{project_id}/files/history", params={"path": "main.py"}
+    )
+    assert history.status_code == 200
+    version = history.json()["versions"][0]["version_id"]
+    assert other.get(
+        f"/projects/{project_id}/files/history", params={"path": "main.py"}
+    ).status_code == 404
+
+    restored = owner.post(
+        f"/projects/{project_id}/files/restore",
+        json={"path": "main.py", "version_id": version},
+    )
+    assert restored.status_code == 200
+    assert owner.get(
+        f"/projects/{project_id}/files/content", params={"path": "main.py"}
+    ).json()["content"] == "original"
