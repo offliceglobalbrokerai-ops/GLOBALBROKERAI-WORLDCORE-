@@ -319,7 +319,7 @@ def create_app(
 
     @application.middleware("http")
     async def enforce_api_token(request: Request, call_next):
-        if (admin_token or read_token) and request.url.path != "/health" and request.url.path != "/organizations" and request.url.path != "/language-ecosystem/status" and request.url.path != "/web-development/catalogue" and not request.url.path.startswith(("/auth/", "/projects", "/organizations/", "/commerce/", "/jurisdiction/")):
+        if (admin_token or read_token) and request.url.path != "/health" and request.url.path != "/organizations" and request.url.path != "/language-ecosystem/status" and request.url.path != "/web-development/catalogue" and request.url.path != "/projects" and not request.url.path.startswith(("/auth/", "/projects/", "/organizations/", "/commerce/", "/jurisdiction/")):
             supplied = request.headers.get("authorization", "")
             admin_match = bool(admin_token) and hmac.compare_digest(
                 supplied, f"Bearer {admin_token}"
