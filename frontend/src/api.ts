@@ -200,7 +200,11 @@ export function setAccountToken(token: string | null): void {
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const headers = new Headers(init?.headers);
   headers.set("Content-Type", "application/json");
-  if (accountToken) headers.set("Authorization", `Bearer ${accountToken}`);
+  const accountProtected = path === "/auth/me" || path === "/auth/logout"
+    || path === "/projects" || path.startsWith("/projects/");
+  if (accountProtected && accountToken) {
+    headers.set("Authorization", `Bearer ${accountToken}`);
+  }
   const response = await fetch(`${baseUrl}${path}`, {
     ...init,
     headers
