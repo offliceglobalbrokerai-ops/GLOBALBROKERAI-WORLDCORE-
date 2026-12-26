@@ -151,6 +151,24 @@ export type IntelligenceApproval = { approval_id: string; action: string; status
 export type IntelligenceSource = { source_id: string; name: string; source_type: string; consent_confirmed: boolean; imported_records: number; last_import_at: string | null };
 export type IntelligenceEvent = { event_id: string; event_type: string; subject: string; details: Record<string, unknown>; occurred_at: string };
 
+export type WebDevelopmentSnapshot = {
+  catalogue: Array<{
+    id: string; name: string; description: string;
+    groups: Array<{ id: string; name: string; items: Array<{
+      id: string; name: string; kind: string; tools: string[]; features: string[];
+    }> }>;
+  }>;
+  summary: { sections: number; groups: number; items: number; toolchain_items_available: number; toolchain_items_missing: number };
+  toolchains: Array<{ section: string; group: string; item: string; name: string; available_tools: string[]; status: string }>;
+  integrations: {
+    ai_orchestrator: { connected: boolean; provider_count: number; providers: string[]; routing: string };
+    omega: { connected: boolean; registered_subfunctions: number; implemented_subfunctions: number; adapter_connected: number; adapter_binding_pending: number; authority: string };
+    kernel: { connected: boolean; module_count: number; execution_policy: string };
+    worldcore_ide: { connected: boolean; surface_available: boolean; surface: string; connection_mode: string };
+  };
+  safety: { installs_packages: boolean; downloads_runtimes: boolean; executes_compilers: boolean; executes_user_code: boolean; starts_database_services: boolean; exposes_absolute_paths: boolean; automatic_provider_fallback: boolean; kernel_execution_capability_granted: boolean; external_dispatch_enabled: boolean };
+};
+
 const baseUrl = (import.meta.env.VITE_API_BASE_URL ?? "").replace(/\/$/, "");
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
@@ -201,6 +219,7 @@ export const api = {
     request<{ authority: string; module_id: string; state: string }>(`/omega/modules/${encodeURIComponent(moduleId)}/${enabled ? "enable" : "disable"}`, { method: "POST" }),
   entitlements: () => request<EntitlementCatalogue>("/entitlements"),
   languageEcosystem: () => request<any>("/language-ecosystem/status"),
+  webDevelopment: () => request<WebDevelopmentSnapshot>("/web-development/catalogue"),
   providers: () => request<{ providers: string[] }>("/ai/providers"),
   tasks: () => request<{ tasks: Task[] }>("/tasks?limit=100"),
   modules: () => request<{ modules: Array<{ module_id: string; version: string; state: string }> }>("/kernel/modules"),
