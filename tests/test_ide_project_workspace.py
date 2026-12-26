@@ -127,3 +127,17 @@ def test_project_workspace_api_rejects_traversal_and_unauthenticated_access(tmp_
 
     anonymous = TestClient(create_app(database_path=tmp_path / "workspace-api.sqlite3"))
     assert anonymous.get(f"/projects/{project_id}/files").status_code == 401
+
+
+def test_workspace_rejects_symlinked_parent_directories(tmp_path):
+    store = ProjectWorkspaceStore(tmp_path / "workspaces")
+    project_id = "55555555-5555-4555-8555-555555555555"
+    store.initialize("account-a", project_id)
+    workspace = store._workspace("account-a", project_id)
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (workspace / "linked").symlink_to(outside, target_is_directory=True)
+
+    with pytest.raises(ProjectWorkspaceError, match="Symbolic links"):
+        store.write_text("account-a", project_id, "linked/escape.txt", "blocked")
+    assert list(outside.iterdir()) == []
