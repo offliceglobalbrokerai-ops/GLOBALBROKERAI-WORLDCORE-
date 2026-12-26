@@ -51,3 +51,58 @@ The large ahead counts on the last three branches indicate substantial inherited
 ## Validation truth
 
 This document records GitHub metadata and commit-comparison results only. It does **not** claim that the source branches build, that tests pass, or that WORLD CORE X is production-ready. No local test suite, Ruff check, frontend build or security test was executed for this snapshot.
+
+
+## Verified pull-request ancestry and integration blockers
+
+Metadata was refreshed on 2026-12-26. The following PRs remain open; the branch relationships below are the exact current GitHub head/base refs observed during this audit.
+
+| PR | Workstream | Head → base | Commits / files | Mergeability signal |
+|---:|---|---|---:|---|
+| #59 | OMEGA + WORLDCORE foundation | `feature/omega-central-control-plane` → `main` | 432 / 78 | GitHub reports mergeable; history diverges from current main |
+| #67 | AI Orchestrator 001 | `feature/ai-orchestrator-500-integration` → #59 head | 170 / 22 | Stacked on #59 |
+| #68 | OMEGA Decision Center | `feature/omega-decision-center-500-integration` → #67 head | 63 / 9 | Incorrect cross-domain ancestry |
+| #69 | OMEGA Governance | `feature/omega-governance-security-500-pretest` → #68 head | 8 / 4 | Stacked on #68 |
+| #70 | OMEGA Execution | `feature/omega-execution-automation-500-pretest` → #69 head | 13 / 7 | Stacked on #69 |
+| #71 | AI Orchestrator 005–008 | `feature/ai-orchestrator-005-008-2000-integration` → #70 head | 53 / 9 | Incorrect cross-domain ancestry |
+| #73 | Platform contract | `architecture/worldcore-platform-contract-20261225` → #72 head | 1 / 1 | Documentation-only |
+| #74 | OMEGA ↔ Orchestrator bridge | `feature/omega-orchestrator-contract-bridge-20261225` → #67 head | 21 / 7 | Contract implementation; not yet tested |
+| #75 | Mobile command center | `feature/mobile-worldcore-command-center-20261225` → #72 head | 4 / 4 | UI extension |
+| #76 | Auto Builder | `feature/worldcore-auto-builder-x-20261225` → #75 head | 5 / 3 | GitHub reports mergeable=false |
+| #77 | Orchestrator 001 regression fix | `fix/ai-orchestrator-001-runtime-regressions` → #71 head | 1 / 1 | Narrow fix; still inherits the stacked history |
+| #78 | Reconciliation record | `integration/worldcore-reconciliation-20261226` → `main` | 1 / 1 | Documentation-only baseline |
+
+### Current-main ancestry check
+
+The integration candidates were compared directly with current `main`:
+
+- #59 / OMEGA foundation: 432 commits ahead and 3 behind; 78 changed files.
+- #67 / AI Orchestrator 001: 602 ahead and 3 behind; 91 changed files.
+- #68: 665 ahead and 3 behind; 96 changed files.
+- #69: 673 ahead and 3 behind; 97 changed files.
+- #70: 686 ahead and 3 behind; 98 changed files.
+- #71: 739 ahead and 3 behind; 105 changed files.
+- #77: 740 ahead and 3 behind; 105 changed files.
+- #74: 623 ahead and 3 behind; 97 changed files.
+- #75: 23 ahead and 4 behind; 15 changed files.
+- #76: 28 ahead and 4 behind; 18 changed files.
+
+These counts include inherited commits from stacked PRs. They are not counts of unique work owned by each PR. Do not merge any of these large branches wholesale into current main.
+
+### Specific code-review findings
+
+- PR #77 adds tenant-scoped task/priority inspection before generic catalogue inspection and changes the unavailable response for unattached optional OMEGA/Agent Fleet services. It is a focused runtime patch, but no test execution evidence was found in this audit.
+- PR #74 documents that the bridge currently authenticates only a personal account mapped to its own tenant. Organization/workspace membership authorization is still outstanding. Its API integration test is authored but explicitly not executed.
+- PR #76's builder is plan-only by default and allow-lists compile, pytest, Ruff and frontend build commands. Its own documentation says it is not an autonomous feature developer and cannot convert inventory entries into working capabilities. GitHub currently reports its PR as not mergeable.
+- PR #73 is an architecture contract, not implementation proof. It correctly requires independent OMEGA and AI Orchestrator domains, deny-by-default authorization, tenant scope, versioned interfaces and explicit local test evidence.
+- PR #75 and #76 inherit duplicate tree/inventory/UI additions through their ancestry. Only one canonical copy of the unified tree and mobile navigation should land in the final UI.
+
+### Immediate next safe actions
+
+1. Preserve all PR refs and record their exact commits.
+2. Build clean workstream branches from the reconciliation baseline, replaying only PR-owned commits after identifying shared ancestry.
+3. First isolate the OMEGA foundation from the AI Orchestrator 001 branch; then rebuild OMEGA #68–70 and AI Orchestrator #67/#71 as separate lines.
+4. Keep #74 as a contract candidate, but block production integration until workspace membership authorization and executed API/security tests are evidenced.
+5. Review #77 against the rebuilt Orchestrator line and run its targeted regression tests before accepting it.
+6. Reconcile #75/#76 UI changes once, then run a frontend production build.
+7. Do not merge PR #78 or any source PR merely to make the dashboard look complete; this record is a reviewable baseline, not a release.
