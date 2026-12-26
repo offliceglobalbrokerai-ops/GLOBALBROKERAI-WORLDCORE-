@@ -59,9 +59,13 @@ class ProjectWorkspaceStore:
         account_root = workspace.parent
         if account_root.is_symlink() or workspace.is_symlink():
             raise ProjectWorkspaceError("Symbolic links are not allowed in project workspaces")
+        if account_root.exists() and not account_root.is_dir():
+            raise ProjectWorkspaceError("Account workspace root is not a directory")
         account_root.mkdir(exist_ok=True)
         if not account_root.resolve().is_relative_to(self.root):
             raise ProjectWorkspaceError("Workspace path is outside the configured root")
+        if workspace.exists() and not workspace.is_dir():
+            raise ProjectWorkspaceError("Project workspace path is not a directory")
         workspace.mkdir(exist_ok=True)
         self._checked_workspace(user_id, project_id)
         listing = self.list_files(user_id, project_id)
@@ -82,7 +86,13 @@ class ProjectWorkspaceStore:
         ):
             raise ProjectWorkspaceError("Invalid file path")
         raw_parts = path.split("/")
-        if any(part in {"", ".", "..", ".git"} for part in raw_parts):
+        invalid_windows_chars = '<>:"|?*'
+        if any(
+            part in {"", ".", "..", ".git"}
+            or part.endswith((" ", "."))
+            or any(character in part for character in invalid_windows_chars)
+            for part in raw_parts
+        ):
             raise ProjectWorkspaceError("File path must stay inside the project workspace")
         relative = PurePosixPath(path)
         if relative.is_absolute():
