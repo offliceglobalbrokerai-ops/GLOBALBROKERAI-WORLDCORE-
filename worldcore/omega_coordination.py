@@ -566,7 +566,7 @@ class OmegaCoordinationEngine:
                     step["task_id"], tenant_id=task_tenant_id
                 )
             if step["state"] in {"ready", "queued", "dispatched"}:
-                self.store.set_step(workflow_id, step["step_id"], "blocked")
+                self.store.set_step(workflow_id, step["step_id"], "blocked", tenant_id=task_tenant_id)
         self._audit("omega.workflow.paused_for_conflict", {
             "workflow_id": workflow_id, "conflict_id": conflict["conflict_id"],
             "severity": severity, "description": description,
@@ -596,7 +596,7 @@ class OmegaCoordinationEngine:
                         clear_task=step["state"] == "cancelled",
                         error=step.get("error"), tenant_id=task_tenant_id,
                     )
-        updated = self.store.set_workflow(workflow_id, "queued")
+        updated = self.store.set_workflow(workflow_id, "queued", tenant_id=task_tenant_id)
         self._audit("omega.workflow.resumed", {"workflow_id": workflow_id}, "omega")
         return updated
 
