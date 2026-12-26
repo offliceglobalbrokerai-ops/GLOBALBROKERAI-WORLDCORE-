@@ -53,3 +53,18 @@ def test_language_integration_does_not_expose_absolute_paths_or_execution(tmp_pa
         for item in snapshot["toolchains"]
         for tool in item["available"]
     )
+
+
+def test_language_ecosystem_status_api_is_available_to_ide(tmp_path):
+    from fastapi.testclient import TestClient
+    from worldcore.app import create_app
+
+    client = TestClient(create_app(database_path=tmp_path / "language-api.sqlite3"))
+    response = client.get("/language-ecosystem/status")
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["summary"]["language_groups"] == 6
+    assert payload["integrations"]["ai_orchestrator"]["connected"] is True
+    assert payload["integrations"]["omega"]["connected"] is True
+    assert payload["integrations"]["worldcore_ide"]["connected"] is True
