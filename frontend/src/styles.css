@@ -145,3 +145,11 @@
 
 .ide-editor-actions .danger{border:1px solid #a34a4a;border-radius:6px;padding:9px 12px;background:#572b32;color:#ffe5e5;font-size:10px;font-weight:700;cursor:pointer}
 .ide-editor-actions .danger:disabled{opacity:.5;cursor:not-allowed}
+
+.ide-file-history{display:grid;gap:9px;margin:12px 0;padding:12px;border:1px solid var(--panel-border,#d7e0eb);border-radius:8px;background:var(--panel-muted,#f7f9fc)}
+.ide-file-history-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:12px}
+.ide-file-history-heading span,.ide-file-history li small{color:var(--muted,#667085);font-size:11px}
+.ide-file-history ul{display:grid;gap:7px;list-style:none;padding:0;margin:0}
+.ide-file-history li{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-top:7px;border-top:1px solid var(--panel-border,#d7e0eb)}
+.ide-file-history li>span{display:grid;gap:3px;min-width:0;font-size:11px}
+.ide-file-history li button{flex:0 0 auto}
