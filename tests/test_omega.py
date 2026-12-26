@@ -166,7 +166,28 @@ def test_omega_api_is_the_central_module_and_plugin_control_surface(tmp_path, mo
     application = create_app(tmp_path / "omega-api.sqlite3")
     client = TestClient(application)
 
-    status = client.get("/omega/status")
+    registered = client.post(
+        "/auth/register",
+        json={
+            "email": "omega-status@example.test",
+            "display_name": "OMEGA Status",
+            "password": "test-password-12345",
+        },
+    )
+    assert registered.status_code == 201
+    login = client.post(
+        "/auth/login",
+        json={
+            "email": "omega-status@example.test",
+            "password": "test-password-12345",
+        },
+    )
+    assert login.status_code == 200
+    token = login.json()["access_token"]
+    status = client.get(
+        "/omega/status",
+        headers={"Authorization": f"Bearer {token}"},
+    )
     assert status.status_code == 200
     report = status.json()
     assert report["authority"]["module_id"] == "worldcore.omega"
@@ -402,3 +423,65 @@ def test_omega_central_brain_api_returns_reviewable_plan(tmp_path):
     assert payload["domain"] == "security"
     assert payload["execution_authorized"] is False
 
+
+
+def test_omega_agent_task_execution_is_tenant_scoped(tmp_path):
+    import asyncio
+
+    async def scenario():
+        omega = OmegaControlPlane(Kernel(tmp_path / "omega-agent-tenant.sqlite3"))
+
+        async def handler(task, agent):
+            return {"task_id": task.task_id, "tenant_id": task.tenant_id}
+
+        omega.agent_fleet.register_handler("agent-15", handler)
+        await omega.submit_agent_task(
+            "agent-task-a", "agent-15", "Tenant A objective", tenant_id="tenant-A"
+        )
+        await omega.submit_agent_task(
+            "agent-task-b", "agent-15", "Tenant B objective", tenant_id="tenant-B"
+        )
+
+        completed = await omega.run_agent_tasks(tenant_id="tenant-A")
+        assert [item.task_id for item in completed] == ["agent-task-a"]
+        assert completed[0].tenant_id == "tenant-A"
+        assert omega.list_agent_tasks("tenant-B")[0]["state"] == "queued"
+        assert omega.list_agent_tasks("tenant-A")[0]["state"] == "succeeded"
+
+    asyncio.run(scenario())
+
+
+def test_omega_workflow_dispatch_keeps_agent_tasks_in_workflow_tenant(tmp_path):
+    import asyncio
+
+    async def scenario():
+        omega = OmegaControlPlane(Kernel(tmp_path / "omega-workflow-agent-tenant.sqlite3"))
+
+        async def handler(task, agent):
+            return {"task_id": task.task_id, "tenant_id": task.tenant_id}
+
+        for agent in omega.agent_fleet.status()["agents"]:
+            omega.agent_fleet.register_handler(agent["agent_id"], handler)
+
+        workflow = omega.create_agent_workflow(
+            "Prepare a testable software delivery plan",
+            tenant_id="tenant-A",
+        )
+        workflow_id = workflow["workflow_id"]
+        omega.approve_agent_workflow(
+            workflow_id, "tenant-A-approver", tenant_id="tenant-A"
+        )
+        dispatched = await omega.dispatch_agent_workflow(
+            workflow_id, tenant_id="tenant-A"
+        )
+        tenant_a_tasks = omega.list_agent_tasks("tenant-A")
+        assert tenant_a_tasks
+        assert all(item["tenant_id"] == "tenant-A" for item in tenant_a_tasks)
+        assert omega.list_agent_tasks("tenant-B") == []
+        assert dispatched["workflow_id"] == workflow_id
+        with pytest.raises(KeyError):
+            await omega.dispatch_agent_workflow(
+                workflow_id, tenant_id="tenant-B"
+            )
+
+    asyncio.run(scenario())
