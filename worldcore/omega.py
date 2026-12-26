@@ -15,6 +15,7 @@ from worldcore.omega_function_runtime import OmegaSubfunctionRuntime
 from worldcore.omega_context import OmegaContextStore
 from worldcore.omega_coordination import OmegaCoordinationEngine
 from worldcore.omega_decision import OmegaDecisionEngine
+from worldcore.omega_decision_center import OmegaDecisionCenter
 from worldcore.omega_decision_function import (
     OmegaDecisionFunctionRegistry,
     OmegaDecisionFunctionRuntime,
@@ -54,6 +55,13 @@ class OmegaControlPlane:
         self.brain = OmegaCentralBrain()
         self.function_registry = OmegaFunctionRegistry()
         self.decision_engine = OmegaDecisionEngine()
+        decision_database_path = (
+            ":memory:"
+            if kernel.store.database_path == ":memory:"
+            else f"{kernel.store.database_path}.decision-center.sqlite3"
+        )
+        self.decision_center = OmegaDecisionCenter(decision_database_path)
+        self._decision_center_services: dict[str, object] = {}
         self.decision_function_registry = OmegaDecisionFunctionRegistry()
         self.governance_function_registry = OmegaGovernanceFunctionRegistry()
         self.execution_function_registry = OmegaExecutionFunctionRegistry()
@@ -95,6 +103,61 @@ class OmegaControlPlane:
             self.execution_function_registry,
             self.evidence_function_registry,
         ])
+
+    def bind_decision_center_services(self, services: dict[str, object] | None = None) -> None:
+        """Bind trusted, explicitly supplied service adapters to OMEGA Decision Center."""
+        self._require_authority()
+        if services is not None:
+            if not isinstance(services, dict):
+                raise TypeError("decision center services must be a mapping")
+            for name, service in services.items():
+                if not isinstance(name, str) or not name or not name.replace("_", "").isalnum():
+                    raise ValueError("service names must be non-empty identifiers")
+                if service is None:
+                    raise ValueError(f"service {name!r} is not initialized")
+            self._decision_center_services.update(services)
+        self.decision_center.bind_services({**self._services, **self._decision_center_services})
+
+    def list_decision_center_capabilities(self, group_number: int | None = None):
+        self._require_authority()
+        return self.decision_center.list_subfunctions(group_number)
+
+    def execute_decision_center_capability(
+        self, function_id: str, payload: dict[str, Any] | None = None,
+        tenant_id: str = "default", case_id: str = "default",
+        expected_revision: int | None = None,
+    ):
+        self._require_authority()
+        self.bind_decision_center_services()
+        result = self.decision_center.execute(
+            function_id, tenant_id=tenant_id, case_id=case_id,
+            payload=payload if payload is not None else {},
+            expected_revision=expected_revision,
+        )
+        self.kernel.record_event(
+            "omega.decision_center.capability.executed",
+            {"function_id": function_id, "tenant_id": tenant_id, "case_id": case_id,
+             "status": result.get("status"), "revision": result.get("revision")},
+            actor_id="omega",
+        )
+        return result
+
+    def execute_decision_center_chain(
+        self, function_ids: list[str], payload: dict[str, Any] | None = None,
+        tenant_id: str = "default", case_id: str = "default",
+    ):
+        self._require_authority()
+        self.bind_decision_center_services()
+        result = self.decision_center.execute_chain(
+            function_ids, tenant_id=tenant_id, case_id=case_id, payload=payload or {}
+        )
+        self.kernel.record_event(
+            "omega.decision_center.chain.executed",
+            {"function_ids": function_ids, "tenant_id": tenant_id, "case_id": case_id,
+             "executed_count": result.get("executed_count")},
+            actor_id="omega",
+        )
+        return result
 
     def record_decision(self, subject: str, decision: str, rationale: str = "", evidence=None, actor: str = "omega"):
         self._require_authority()
@@ -289,6 +352,7 @@ class OmegaControlPlane:
         }
         governance = {
             "parent": dict(self.governance_function_registry.parent),
+            "groups": self.governance_function_registry.list_groups(),
             "subfunctions": self.governance_function_registry.list_subfunctions(),
             "validation": self.governance_function_registry.validate(),
         }
@@ -426,10 +490,11 @@ class OmegaControlPlane:
         return result
 
     def list_governance_functions(self) -> dict[str, Any]:
-        """List the third OMEGA main function and its 100 linked subfunctions."""
+        """List the third OMEGA main function and its 500 linked subfunctions."""
         self._require_authority()
         return {
             "parent": dict(self.governance_function_registry.parent),
+            "groups": self.governance_function_registry.list_groups(),
             "subfunctions": self.governance_function_registry.list_subfunctions(),
             "validation": self.governance_function_registry.validate(),
         }
@@ -486,7 +551,7 @@ class OmegaControlPlane:
             if expected[function_id] != actual[function_id]
         )
         return {
-            "valid": not missing and not unexpected and not mismatched and len(expected) == 500,
+            "valid": not missing and not unexpected and not mismatched and len(expected) == 1300,
             "expected_count": len(expected),
             "evidence_count": len(actual),
             "linked_count": len(set(expected) & set(actual)) - len(mismatched),
@@ -537,7 +602,7 @@ class OmegaControlPlane:
         return self.evidence_function_runtime.list_activity(function_id, limit)
 
     def list_execution_functions(self) -> dict[str, Any]:
-        """List the fourth OMEGA main function and its 100 linked subfunctions."""
+        """List the fourth OMEGA main function and its 500 linked subfunctions."""
         self._require_authority()
         return {
             "parent": dict(self.execution_function_registry.parent),
