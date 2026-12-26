@@ -74,7 +74,7 @@ export default function ProjectBuilderPanel() {
   function formatJsonFile() {
     try {
       const formatted = JSON.stringify(JSON.parse(fileContent), null, 2);
-      setFileContent(fileContent.endsWith("\\n") ? formatted + "\\n" : formatted);
+      setFileContent(fileContent.endsWith("\n") ? formatted + "\n" : formatted);
       setFileMessage("JSON formatted locally · no code executed");
     } catch (reason) {
       setFileMessage(reason instanceof Error ? `JSON format error: ${reason.message}` : "Invalid JSON · formatting cancelled");
