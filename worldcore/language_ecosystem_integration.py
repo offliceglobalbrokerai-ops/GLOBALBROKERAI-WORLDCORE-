@@ -38,7 +38,7 @@ class LanguageEcosystemIntegration:
         registry = self.omega.function_registry.validate()
         runtime = self.omega.subfunction_runtime.list_capabilities()
         providers = list(self.orchestrator.available_providers())
-        modules = self.kernel.registry.list_all()
+        modules = self.kernel.registry.list_modules()
         catalogue = get_language_catalogue()
         return {
             "service": self.service_id,
