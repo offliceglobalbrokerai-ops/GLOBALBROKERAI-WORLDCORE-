@@ -52,8 +52,14 @@ def test_project_store_validates_input_and_limit(tmp_path):
         store.list_projects(limit=0)
 
 
-def test_ide_project_api_creates_lists_and_reads_metadata(tmp_path):
-    client = TestClient(create_app(database_path=tmp_path / "ide-projects.sqlite3"))
+def _client(tmp_path, monkeypatch):
+    monkeypatch.delenv("WORLDCORE_API_TOKEN", raising=False)
+    monkeypatch.delenv("WORLDCORE_READ_TOKEN", raising=False)
+    return TestClient(create_app(database_path=tmp_path / "ide-projects.sqlite3"))
+
+
+def test_ide_project_api_creates_lists_and_reads_metadata(tmp_path, monkeypatch):
+    client = _client(tmp_path, monkeypatch)
     payload = {
         "name": "Customer portal",
         "description": "First local IDE project",
@@ -76,8 +82,8 @@ def test_ide_project_api_creates_lists_and_reads_metadata(tmp_path):
     assert detail.json() == project
 
 
-def test_ide_project_api_rejects_duplicate_and_unknown_project(tmp_path):
-    client = TestClient(create_app(database_path=tmp_path / "ide-projects.sqlite3"))
+def test_ide_project_api_rejects_duplicate_and_unknown_project(tmp_path, monkeypatch):
+    client = _client(tmp_path, monkeypatch)
     payload = {"name": "Duplicate", "language": "Python"}
 
     assert client.post("/projects", json=payload).status_code == 201
@@ -89,9 +95,9 @@ def test_ide_project_api_rejects_duplicate_and_unknown_project(tmp_path):
     assert missing.status_code == 404
 
 
-def test_ide_project_creation_does_not_create_project_directories(tmp_path):
+def test_ide_project_creation_does_not_create_project_directories(tmp_path, monkeypatch):
     database = tmp_path / "ide-projects.sqlite3"
-    client = TestClient(create_app(database_path=database))
+    client = _client(tmp_path, monkeypatch)
 
     response = client.post(
         "/projects",
