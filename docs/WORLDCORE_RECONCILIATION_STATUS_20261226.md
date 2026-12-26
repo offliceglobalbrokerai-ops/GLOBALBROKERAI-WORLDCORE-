@@ -106,3 +106,18 @@ These counts include inherited commits from stacked PRs. They are not counts of 
 5. Review #77 against the rebuilt Orchestrator line and run its targeted regression tests before accepting it.
 6. Reconcile #75/#76 UI changes once, then run a frontend production build.
 7. Do not merge PR #78 or any source PR merely to make the dashboard look complete; this record is a reviewable baseline, not a release.
+
+
+## Isolated AI Orchestrator 001 reconstruction — 2026-12-26
+
+A new isolated integration lane was created after reviewing PR #59 and #67:
+
+- OMEGA foundation ref: `integration/omega-foundation-20261226`, rooted at PR #59 head `12013a9888d6978fb2801d4fbd9d13198d91c083`.
+- AI Orchestrator ref: `integration/ai-orchestrator-001-20261226`, rooted at the same OMEGA foundation commit.
+- PR #79: [AI Orchestrator 001 — isolated source integration on OMEGA foundation](https://github.com/offliceglobalbrokerai-ops/GLOBALBROKERAI-WORLDCORE-/pull/79).
+- PR #79 replays the 22 files in PR #67's changed-file list onto the OMEGA foundation. GitHub compare reports 23 commits ahead, 0 behind, 22 changed files; current PR metadata reports mergeable=true and Draft.
+- The original PR #59 and #67 branches were not modified. Downstream PRs #68–71 are not ancestors of this new AI Orchestrator branch.
+
+**Important review caveat:** This is a file-level reconstruction of PR #67's resulting file contents, not a commit-preserving cherry-pick. Review the complete 22-file diff for unintended changes. The lane still inherits the OMEGA foundation from PR #59; it is isolated from downstream OMEGA #68–70, but it is not an independent deployable product yet.
+
+**Validation:** No pytest, Ruff, frontend build, tenant-isolation or security test was executed on PR #79. The included test files are authored tests only. PR #79 remains Draft and must not be merged until local validation and review pass.
