@@ -23,6 +23,7 @@ from worldcore.intelligence import IntelligenceStore
 from worldcore.intelligence_io import IntelligenceIO
 from worldcore.kernel import Kernel, ModuleState
 from worldcore.language_ecosystem_integration import LanguageEcosystemIntegration
+from worldcore.web_development import get_web_development_snapshot
 from worldcore.omega import OmegaControlPlane
 from worldcore.pico import MetricSeries, analyze_series
 from worldcore.pico.store import PicoStore
@@ -310,7 +311,7 @@ def create_app(
 
     @application.middleware("http")
     async def enforce_api_token(request: Request, call_next):
-        if (admin_token or read_token) and request.url.path != "/health" and request.url.path != "/organizations" and request.url.path != "/language-ecosystem/status" and not request.url.path.startswith(("/auth/", "/organizations/", "/commerce/", "/jurisdiction/")):
+        if (admin_token or read_token) and request.url.path != "/health" and request.url.path != "/organizations" and request.url.path != "/language-ecosystem/status" and request.url.path != "/web-development/catalogue" and not request.url.path.startswith(("/auth/", "/organizations/", "/commerce/", "/jurisdiction/")):
             supplied = request.headers.get("authorization", "")
             admin_match = bool(admin_token) and hmac.compare_digest(
                 supplied, f"Bearer {admin_token}"
@@ -459,6 +460,11 @@ def create_app(
     def language_ecosystem_status() -> dict[str, object]:
         """Expose the read-only catalogue and local toolchain status to WORLDCORE IDE."""
         return application.state.language_ecosystem.snapshot()
+
+    @application.get("/web-development/catalogue", tags=["development"])
+    def web_development_catalogue() -> dict[str, object]:
+        """Expose the read-only Web Development Engine tree and local toolchain status."""
+        return get_web_development_snapshot()
 
     @application.get("/kernel/health", tags=["kernel"])
     def kernel_health() -> dict[str, object]:
