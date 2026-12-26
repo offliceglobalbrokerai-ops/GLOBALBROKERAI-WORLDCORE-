@@ -201,8 +201,8 @@ class OmegaContextStore:
                 )
                 db.execute(
                     "INSERT INTO omega_context_conflicts "
-                    "(conflict_id,subject,description,severity,source_type,source_id,status,created_at) "
-                    """VALUES (?,?,?,?,?,?,?,?)""",
+                    "(conflict_id,subject,description,severity,source_type,source_id,status,created_at,tenant_id) "
+                    "VALUES (?,?,?,?,?,?,?,?,?)",
                     (conflict_id, subject.strip(), description, "high",
                      "decision", decision_id, "open", now, tenant_id.strip() or "system"),
                 )
