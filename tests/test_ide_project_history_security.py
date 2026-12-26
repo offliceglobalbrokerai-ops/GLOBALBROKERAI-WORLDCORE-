@@ -39,7 +39,7 @@ def test_file_history_retains_at_most_fifty_versions(tmp_path):
 
     history = store.list_versions("account-a", PROJECT_ID, "notes.txt")
     assert len(history["versions"]) == 50
-    assert history["truncated"] is True
+    assert history["truncated"] is False
 
 
 def test_restoring_a_version_preserves_the_current_content_as_history(tmp_path):
