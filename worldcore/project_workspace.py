@@ -92,7 +92,11 @@ class ProjectWorkspaceStore:
             if current.is_symlink():
                 raise ProjectWorkspaceError("Symbolic links are not allowed in project workspaces")
             if create_parents:
-                current.mkdir(exist_ok=True)
+                if current.exists():
+                    if not current.is_dir():
+                        raise ProjectWorkspaceError("A file blocks the requested directory path")
+                else:
+                    current.mkdir()
             elif not current.exists():
                 raise FileNotFoundError("File not found")
             if not current.is_dir():
@@ -111,6 +115,8 @@ class ProjectWorkspaceStore:
         if not workspace.exists():
             raise FileNotFoundError("Project workspace is not initialized")
         workspace = self._checked_workspace(user_id, project_id)
+        if not workspace.is_dir():
+            raise FileNotFoundError("Project workspace is not initialized")
         files: list[dict[str, Any]] = []
         for current, directories, filenames in os.walk(workspace, followlinks=False):
             current_path = Path(current)
@@ -152,7 +158,7 @@ class ProjectWorkspaceStore:
         encoded = content.encode("utf-8")
         if len(encoded) > MAX_TEXT_BYTES:
             raise ProjectWorkspaceError("File exceeds the 1 MB text-file limit")
-        workspace = self._workspace(user_id, project_id)
+        workspace = self._checked_workspace(user_id, project_id)
         relative = self._relative_path(path)
         target = self._target(workspace, relative, create_parents=True)
         if target.exists() and not target.is_file():
