@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import hashlib
+
 import pytest
 
 from worldcore.project_workspace import ProjectWorkspaceStore
@@ -58,3 +60,26 @@ def test_restoring_a_version_preserves_the_current_content_as_history(tmp_path):
     assert restored["restored"] is True
     assert store.read_text("account-a", PROJECT_ID, "notes.txt")["content"] == "original"
     assert len(store.list_versions("account-a", PROJECT_ID, "notes.txt")["versions"]) == 2
+
+
+
+def test_workspace_rejects_symlinked_account_and_project_roots(tmp_path):
+    store = ProjectWorkspaceStore(tmp_path / "workspaces")
+    store.root.mkdir(parents=True)
+    outside = tmp_path / "outside"
+    outside.mkdir()
+
+    account_key = hashlib.sha256(b"account-a").hexdigest()
+    account_root = store.root / account_key
+    account_root.symlink_to(outside, target_is_directory=True)
+    with pytest.raises(ValueError, match="Symbolic links"):
+        store.initialize("account-a", PROJECT_ID)
+
+    account_root.unlink()
+    account_root.mkdir()
+    project_root = account_root / PROJECT_ID
+    project_root.symlink_to(outside, target_is_directory=True)
+    with pytest.raises(ValueError, match="Symbolic links"):
+        store.initialize("account-a", PROJECT_ID)
+
+    assert list(outside.iterdir()) == []
