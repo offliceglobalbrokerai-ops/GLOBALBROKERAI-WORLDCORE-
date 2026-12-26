@@ -6,6 +6,7 @@ import sqlite3
 import pytest
 
 from worldcore.agents import AgentFleet, TaskState, list_agents
+from worldcore.agent_store import AgentTaskStore
 
 
 def test_registry_contains_forty_unique_agents_and_omega_authority():
@@ -197,3 +198,83 @@ def test_agent_registry_status_exposes_runtime_handler_readiness_without_secrets
     assert coordinator["handler_configured"] is False
     assert quality["reports_to"] == "agent-01"
     assert all("handler" not in item or isinstance(item["handler"], bool) for item in status["agents"])
+
+
+def test_agent_task_queue_is_tenant_scoped(tmp_path):
+    async def scenario():
+        fleet = AgentFleet(
+            max_concurrency=1,
+            database_path=tmp_path / "tenant-agent-tasks.db",
+        )
+
+        async def handler(task, agent):
+            return {
+                "task_id": task.task_id,
+                "tenant_id": task.tenant_id,
+                "agent_id": agent.agent_id,
+            }
+
+        fleet.register_handler("agent-15", handler)
+        await fleet.submit(
+            "tenant-a-task", "agent-15", "Tenant A work", tenant_id="tenant-A"
+        )
+        await fleet.submit(
+            "tenant-b-task", "agent-15", "Tenant B work", tenant_id="tenant-B"
+        )
+
+        assert fleet.store.get_task(
+            "tenant-a-task", tenant_id="tenant-B"
+        ) is None
+        assert [item["task_id"] for item in fleet.store.list_tasks(
+            tenant_id="tenant-A"
+        )] == ["tenant-a-task"]
+
+        completed = await fleet.run_one(tenant_id="tenant-A")
+        assert completed.state is TaskState.SUCCEEDED
+        assert completed.tenant_id == "tenant-A"
+        assert completed.result["tenant_id"] == "tenant-A"
+        assert fleet.store.get_task(
+            "tenant-b-task", tenant_id="tenant-B"
+        )["state"] == "queued"
+        assert fleet.status(tenant_id="tenant-A")["task_count"] == 1
+        assert fleet.status(tenant_id="tenant-B")["task_count"] == 1
+        fleet.store.close()
+
+    asyncio.run(scenario())
+
+
+def test_agent_task_store_migrates_legacy_tasks_to_system_tenant(tmp_path):
+    path = tmp_path / "legacy-agent-tasks.db"
+    with sqlite3.connect(path) as connection:
+        connection.execute("""
+            CREATE TABLE omega_agent_tasks (
+                task_id TEXT PRIMARY KEY,
+                agent_id TEXT NOT NULL,
+                objective TEXT NOT NULL,
+                state TEXT NOT NULL CHECK(state IN ('queued','running','succeeded','failed')),
+                result TEXT,
+                error TEXT,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL,
+                claimed_at TEXT,
+                claim_token TEXT
+            )
+        """)
+        connection.execute(
+            """INSERT INTO omega_agent_tasks
+               (task_id, agent_id, objective, state, created_at, updated_at)
+               VALUES (?, ?, ?, ?, ?, ?)""",
+            (
+                "legacy-task", "agent-15", "legacy objective", "queued",
+                "2026-12-25T00:00:00Z", "2026-12-25T00:00:00Z",
+            ),
+        )
+
+    store = AgentTaskStore(path)
+    task = store.get_task("legacy-task", tenant_id="system")
+    assert task is not None
+    assert task["tenant_id"] == "system"
+    assert task["state"] == "queued"
+    assert task["attempt_count"] == 0
+    assert task["cancel_requested"] == 0
+    store.close()
