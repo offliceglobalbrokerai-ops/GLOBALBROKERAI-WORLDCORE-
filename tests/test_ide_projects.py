@@ -151,3 +151,27 @@ def test_ide_project_api_isolates_projects_between_accounts(tmp_path, monkeypatc
     assert other.get("/projects").json()["projects"] == []
     assert other.get(f"/projects/{project_id}").status_code == 404
     assert owner.get(f"/projects/{project_id}").status_code == 200
+
+
+def test_project_account_session_works_when_global_api_token_is_configured(tmp_path, monkeypatch):
+    monkeypatch.setenv("WORLDCORE_API_TOKEN", "global-admin-token")
+    monkeypatch.delenv("WORLDCORE_READ_TOKEN", raising=False)
+    client = TestClient(create_app(database_path=tmp_path / "ide-projects.sqlite3"))
+    email = "account-with-global-token@example.test"
+    registered = client.post(
+        "/auth/register",
+        json={
+            "email": email,
+            "display_name": "Private IDE",
+            "password": "Secure-test-password-2026",
+        },
+    )
+    assert registered.status_code == 201
+    logged_in = client.post(
+        "/auth/login",
+        json={"email": email, "password": "Secure-test-password-2026"},
+    )
+    assert logged_in.status_code == 200
+    client.headers.update({"Authorization": f"Bearer {logged_in.json()['access_token']}"})
+
+    assert client.get("/projects").status_code == 200
