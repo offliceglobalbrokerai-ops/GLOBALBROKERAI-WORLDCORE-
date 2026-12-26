@@ -151,12 +151,74 @@ export type IntelligenceApproval = { approval_id: string; action: string; status
 export type IntelligenceSource = { source_id: string; name: string; source_type: string; consent_confirmed: boolean; imported_records: number; last_import_at: string | null };
 export type IntelligenceEvent = { event_id: string; event_type: string; subject: string; details: Record<string, unknown>; occurred_at: string };
 
+export type WebDevelopmentSnapshot = {
+  catalogue: Array<{
+    id: string; name: string; description: string;
+    groups: Array<{ id: string; name: string; items: Array<{
+      id: string; name: string; kind: string; tools: string[]; features: string[];
+    }> }>;
+  }>;
+  summary: { sections: number; groups: number; items: number; toolchain_items_available: number; toolchain_items_missing: number };
+  toolchains: Array<{ section: string; group: string; item: string; name: string; available_tools: string[]; status: string }>;
+  integrations: {
+    ai_orchestrator: { connected: boolean; provider_count: number; providers: string[]; routing: string };
+    omega: { connected: boolean; registered_subfunctions: number; implemented_subfunctions: number; adapter_connected: number; adapter_binding_pending: number; authority: string };
+    kernel: { connected: boolean; module_count: number; execution_policy: string };
+    worldcore_ide: { connected: boolean; surface_available: boolean; surface: string; connection_mode: string };
+  };
+  safety: { installs_packages: boolean; downloads_runtimes: boolean; executes_compilers: boolean; executes_user_code: boolean; starts_database_services: boolean; exposes_absolute_paths: boolean; automatic_provider_fallback: boolean; kernel_execution_capability_granted: boolean; external_dispatch_enabled: boolean };
+};
+
+export type IDEProjectFile = { path: string; size: number };
+export type IDEProjectFiles = { files: IDEProjectFile[]; truncated: boolean; limit: number };
+export type IDEProjectFileContent = { path: string; content: string; size: number };
+export type IDEProjectFileVersion = {
+  version_id: string;
+  path: string;
+  created_at: string;
+  size: number;
+};
+export type IDEProjectFileHistory = { versions: IDEProjectFileVersion[]; truncated: boolean };
+
+export type IDEProject = {
+  project_id: string;
+  workspace_id: string;
+  name: string;
+  description: string;
+  language: string;
+  framework: string;
+  status: "planned" | "active" | "archived";
+  created_at: string;
+  updated_at: string;
+};
+
+export type AccountUser = { user_id: string; email: string; display_name: string; status?: string };
+export type AccountSession = { user: AccountUser; access_token: string; token_type: string; expires_in: number };
+
 const baseUrl = (import.meta.env.VITE_API_BASE_URL ?? "").replace(/\/$/, "");
+let accountToken: string | null = typeof window === "undefined"
+  ? null
+  : window.sessionStorage.getItem("worldcore.account_token");
+
+export function setAccountToken(token: string | null): void {
+  accountToken = token;
+  if (typeof window !== "undefined") {
+    if (token) window.sessionStorage.setItem("worldcore.account_token", token);
+    else window.sessionStorage.removeItem("worldcore.account_token");
+  }
+}
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const headers = new Headers(init?.headers);
+  headers.set("Content-Type", "application/json");
+  const accountProtected = path === "/auth/me" || path === "/auth/logout"
+    || path === "/projects" || path.startsWith("/projects/");
+  if (accountProtected && accountToken) {
+    headers.set("Authorization", `Bearer ${accountToken}`);
+  }
   const response = await fetch(`${baseUrl}${path}`, {
     ...init,
-    headers: { "Content-Type": "application/json", ...init?.headers }
+    headers
   });
   if (!response.ok) {
     const body = await response.json().catch(() => null) as { detail?: string } | null;
@@ -201,6 +263,29 @@ export const api = {
     request<{ authority: string; module_id: string; state: string }>(`/omega/modules/${encodeURIComponent(moduleId)}/${enabled ? "enable" : "disable"}`, { method: "POST" }),
   entitlements: () => request<EntitlementCatalogue>("/entitlements"),
   languageEcosystem: () => request<any>("/language-ecosystem/status"),
+  webDevelopment: () => request<WebDevelopmentSnapshot>("/web-development/catalogue"),
+  registerAccount: (payload: { email: string; display_name: string; password: string }) => request<AccountUser>("/auth/register", { method: "POST", body: JSON.stringify(payload) }),
+  loginAccount: async (payload: { email: string; password: string }) => {
+    const session = await request<AccountSession>("/auth/login", { method: "POST", body: JSON.stringify(payload) });
+    setAccountToken(session.access_token);
+    return session.user;
+  },
+  currentAccount: () => request<AccountUser>("/auth/me"),
+  logoutAccount: async () => {
+    try { await request<{ logged_out: boolean }>("/auth/logout", { method: "POST" }); }
+    finally { setAccountToken(null); }
+  },
+  projects: () => request<{ projects: IDEProject[] }>("/projects"),
+  createProject: (payload: { name: string; description: string; language: string; framework: string }) => request<IDEProject>("/projects", { method: "POST", body: JSON.stringify(payload) }),
+  project: (projectId: string) => request<IDEProject>(`/projects/${encodeURIComponent(projectId)}`),
+  initializeProjectWorkspace: (projectId: string) => request<{ initialized: boolean; file_count: number; max_file_bytes: number }>(`/projects/${encodeURIComponent(projectId)}/workspace`, { method: "POST" }),
+  projectFiles: (projectId: string) => request<IDEProjectFiles>(`/projects/${encodeURIComponent(projectId)}/files`),
+  readProjectFile: (projectId: string, path: string) => request<IDEProjectFileContent>(`/projects/${encodeURIComponent(projectId)}/files/content?${new URLSearchParams({ path })}`),
+  writeProjectFile: (projectId: string, path: string, content: string) => request<{ path: string; size: number; saved: boolean }>(`/projects/${encodeURIComponent(projectId)}/files/content`, { method: "PUT", body: JSON.stringify({ path, content }) }),
+  renameProjectFile: (projectId: string, source_path: string, destination_path: string) => request<{ source_path: string; path: string; renamed: boolean }>(`/projects/${encodeURIComponent(projectId)}/files/rename`, { method: "POST", body: JSON.stringify({ source_path, destination_path }) }),
+  deleteProjectFile: (projectId: string, path: string) => request<{ path: string; deleted: boolean }>(`/projects/${encodeURIComponent(projectId)}/files/content?${new URLSearchParams({ path })}`, { method: "DELETE" }),
+  projectFileHistory: (projectId: string, path: string) => request<IDEProjectFileHistory>(`/projects/${encodeURIComponent(projectId)}/files/history?${new URLSearchParams({ path })}`),
+  restoreProjectFileVersion: (projectId: string, path: string, version_id: string) => request<{ path: string; version_id: string; restored: boolean; size: number; saved: boolean }>(`/projects/${encodeURIComponent(projectId)}/files/restore`, { method: "POST", body: JSON.stringify({ path, version_id }) }),
   providers: () => request<{ providers: string[] }>("/ai/providers"),
   tasks: () => request<{ tasks: Task[] }>("/tasks?limit=100"),
   modules: () => request<{ modules: Array<{ module_id: string; version: string; state: string }> }>("/kernel/modules"),

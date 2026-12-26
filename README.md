@@ -33,6 +33,8 @@ The local plugin package manager is available as `worldcore-plugins`. See [docs/
 
 See [docs/ROADMAP.md](docs/ROADMAP.md) for implementation progress.
 
+See [docs/PROJECT_WIDE_INTEGRATION_PLAN.md](docs/PROJECT_WIDE_INTEGRATION_PLAN.md) for the active cross-module integration stack, verification gates, and release policy.
+
 ## Integrated component map
 
 The main repository pins 11 external component repositories as Git submodules.
