@@ -172,6 +172,13 @@ export type WebDevelopmentSnapshot = {
 export type IDEProjectFile = { path: string; size: number };
 export type IDEProjectFiles = { files: IDEProjectFile[]; truncated: boolean; limit: number };
 export type IDEProjectFileContent = { path: string; content: string; size: number };
+export type IDEProjectFileVersion = {
+  version_id: string;
+  path: string;
+  created_at: string;
+  size: number;
+};
+export type IDEProjectFileHistory = { versions: IDEProjectFileVersion[]; truncated: boolean };
 
 export type IDEProject = {
   project_id: string;
@@ -277,6 +284,8 @@ export const api = {
   writeProjectFile: (projectId: string, path: string, content: string) => request<{ path: string; size: number; saved: boolean }>(`/projects/${encodeURIComponent(projectId)}/files/content`, { method: "PUT", body: JSON.stringify({ path, content }) }),
   renameProjectFile: (projectId: string, source_path: string, destination_path: string) => request<{ source_path: string; path: string; renamed: boolean }>(`/projects/${encodeURIComponent(projectId)}/files/rename`, { method: "POST", body: JSON.stringify({ source_path, destination_path }) }),
   deleteProjectFile: (projectId: string, path: string) => request<{ path: string; deleted: boolean }>(`/projects/${encodeURIComponent(projectId)}/files/content?${new URLSearchParams({ path })}`, { method: "DELETE" }),
+  projectFileHistory: (projectId: string, path: string) => request<IDEProjectFileHistory>(`/projects/${encodeURIComponent(projectId)}/files/history?${new URLSearchParams({ path })}`),
+  restoreProjectFileVersion: (projectId: string, path: string, version_id: string) => request<{ path: string; version_id: string; restored: boolean; size: number; saved: boolean }>(`/projects/${encodeURIComponent(projectId)}/files/restore`, { method: "POST", body: JSON.stringify({ path, version_id }) }),
   providers: () => request<{ providers: string[] }>("/ai/providers"),
   tasks: () => request<{ tasks: Task[] }>("/tasks?limit=100"),
   modules: () => request<{ modules: Array<{ module_id: string; version: string; state: string }> }>("/kernel/modules"),
