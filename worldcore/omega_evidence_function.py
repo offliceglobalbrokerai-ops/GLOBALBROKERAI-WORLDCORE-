@@ -100,8 +100,8 @@ class OmegaSubfunctionEvidenceStore:
 
     def list(self, parent_function_id: str | None = None, status: str | None = None,
              limit: int = 500):
-        if not 1 <= limit <= 1000:
-            raise ValueError("limit must be between 1 and 1000")
+        if not 1 <= limit <= 2000:
+            raise ValueError("limit must be between 1 and 2000")
         if status is not None and status not in _ALLOWED_STATES:
             raise ValueError("unknown subfunction status")
         clauses, args = [], []
@@ -209,7 +209,7 @@ class OmegaEvidenceFunctionRuntime:
                     created += 1
                 else:
                     refreshed += 1
-        records = self.store.list(limit=1000)
+        records = self.store.list(limit=2000)
         return {
             "registered_count": len(seen),
             "created_count": created,
