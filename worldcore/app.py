@@ -159,6 +159,11 @@ class IDEProjectFileRename(BaseModel):
     destination_path: str = Field(min_length=1, max_length=512)
 
 
+class IDEProjectFileRestore(BaseModel):
+    path: str = Field(min_length=1, max_length=512)
+    version_id: str = Field(min_length=36, max_length=36)
+
+
 class AuthRegister(BaseModel):
     email: str = Field(min_length=3, max_length=254)
     display_name: str = Field(min_length=1, max_length=120)
@@ -605,6 +610,46 @@ def create_app(
             )
         except FileNotFoundError as exc:
             raise HTTPException(status_code=404, detail="Project workspace is not initialized") from exc
+        except ProjectWorkspaceError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    @application.get("/projects/{project_id}/files/history", tags=["ide-projects"])
+    def list_ide_project_file_history(
+        project_id: str, request: Request, path: str = Query(min_length=1, max_length=512)
+    ) -> dict[str, object]:
+        """List saved text revisions for one file owned by the account."""
+        user, _ = require_account(request)
+        project = application.state.project_store.get_project(
+            project_id, workspace_id=str(user["user_id"])
+        )
+        if project is None:
+            raise HTTPException(status_code=404, detail="Project not found")
+        try:
+            return application.state.project_workspace.list_versions(
+                str(user["user_id"]), project_id, path
+            )
+        except FileNotFoundError as exc:
+            raise HTTPException(status_code=404, detail="File history not found") from exc
+        except ProjectWorkspaceError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    @application.post("/projects/{project_id}/files/restore", tags=["ide-projects"])
+    def restore_ide_project_file_version(
+        project_id: str, request: Request, payload: IDEProjectFileRestore
+    ) -> dict[str, object]:
+        """Restore one previously saved revision of a text file."""
+        user, _ = require_account(request)
+        project = application.state.project_store.get_project(
+            project_id, workspace_id=str(user["user_id"])
+        )
+        if project is None:
+            raise HTTPException(status_code=404, detail="Project not found")
+        try:
+            return application.state.project_workspace.restore_version(
+                str(user["user_id"]), project_id, payload.path, payload.version_id
+            )
+        except FileNotFoundError as exc:
+            raise HTTPException(status_code=404, detail="File version not found") from exc
         except ProjectWorkspaceError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
 
