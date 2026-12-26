@@ -265,6 +265,8 @@ class ProjectWorkspaceStore:
         directory = self._history_directory(user_id, project_id, relative)
         versions: list[dict[str, Any]] = []
         for snapshot_path in directory.glob("*.json"):
+            if snapshot_path.is_symlink() or not snapshot_path.is_file():
+                continue
             try:
                 snapshot = json.loads(snapshot_path.read_text(encoding="utf-8"))
                 if snapshot.get("path") != relative.as_posix():
@@ -299,6 +301,8 @@ class ProjectWorkspaceStore:
             raise ProjectWorkspaceError("File version is unreadable") from exc
         if snapshot.get("path") != relative.as_posix() or not isinstance(snapshot.get("content"), str):
             raise ProjectWorkspaceError("File version does not match the requested path")
+        if len(snapshot["content"].encode("utf-8")) > MAX_TEXT_BYTES:
+            raise ProjectWorkspaceError("Saved file version exceeds the 1 MB text-file limit")
         restored = self.write_text(user_id, project_id, relative.as_posix(), snapshot["content"])
         return {"path": relative.as_posix(), "version_id": version_key, "restored": True, **restored}
 
