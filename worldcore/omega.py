@@ -159,9 +159,14 @@ class OmegaControlPlane:
         )
         return result
 
-    def record_decision(self, subject: str, decision: str, rationale: str = "", evidence=None, actor: str = "omega"):
+    def record_decision(
+        self, subject: str, decision: str, rationale: str = "", evidence=None,
+        actor: str = "omega", tenant_id: str = "system",
+    ):
         self._require_authority()
-        result = self.context.record_decision(subject, decision, rationale, evidence, actor)
+        result = self.context.record_decision(
+            subject, decision, rationale, evidence, actor, tenant_id=tenant_id
+        )
         self.kernel.record_event(
             "omega.context.decision.recorded",
             {"decision_id": result["decision_id"], "subject": subject,
@@ -170,13 +175,21 @@ class OmegaControlPlane:
         )
         return result
 
-    def list_decisions(self, subject: str | None = None, limit: int = 100):
+    def list_decisions(
+        self, subject: str | None = None, limit: int = 100,
+        tenant_id: str | None = None,
+    ):
         self._require_authority()
-        return self.context.list_decisions(subject, limit)
+        return self.context.list_decisions(subject, limit, tenant_id=tenant_id)
 
-    def link_modules(self, source_module: str, target_module: str, relation: str, rationale: str = ""):
+    def link_modules(
+        self, source_module: str, target_module: str, relation: str,
+        rationale: str = "", tenant_id: str = "system",
+    ):
         self._require_authority()
-        result = self.context.link_modules(source_module, target_module, relation, rationale)
+        result = self.context.link_modules(
+            source_module, target_module, relation, rationale, tenant_id=tenant_id
+        )
         self.kernel.record_event(
             "omega.context.module_relation.recorded",
             {"relation_id": result["relation_id"], "source_module": source_module,
@@ -185,9 +198,12 @@ class OmegaControlPlane:
         )
         return result
 
-    def list_module_relations(self, module_id: str | None = None, limit: int = 500):
+    def list_module_relations(
+        self, module_id: str | None = None, limit: int = 500,
+        tenant_id: str | None = None,
+    ):
         self._require_authority()
-        return self.context.list_module_relations(module_id, limit)
+        return self.context.list_module_relations(module_id, limit, tenant_id=tenant_id)
 
     def module_dependency_graph(self):
         self._require_authority()
@@ -246,10 +262,15 @@ class OmegaControlPlane:
             ))
         return reviews[:limit]
 
-    def create_context_conflict(self, subject: str, description: str, severity: str = "medium",
-                                source_type: str = "manual", source_id: str = "omega"):
+    def create_context_conflict(
+        self, subject: str, description: str, severity: str = "medium",
+        source_type: str = "manual", source_id: str = "omega",
+        tenant_id: str = "system",
+    ):
         self._require_authority()
-        result = self.context.create_conflict(subject, description, severity, source_type, source_id)
+        result = self.context.create_conflict(
+            subject, description, severity, source_type, source_id, tenant_id=tenant_id
+        )
         self.kernel.record_event(
             "omega.context.conflict.created",
             {"conflict_id": result["conflict_id"], "subject": subject,
@@ -258,13 +279,21 @@ class OmegaControlPlane:
         )
         return result
 
-    def list_context_conflicts(self, status: str | None = None, limit: int = 100):
+    def list_context_conflicts(
+        self, status: str | None = None, limit: int = 100,
+        tenant_id: str | None = None,
+    ):
         self._require_authority()
-        return self.context.list_conflicts(status, limit)
+        return self.context.list_conflicts(status, limit, tenant_id=tenant_id)
 
-    def resolve_context_conflict(self, conflict_id: str, resolution: str, status: str = "resolved"):
+    def resolve_context_conflict(
+        self, conflict_id: str, resolution: str, status: str = "resolved",
+        tenant_id: str | None = None,
+    ):
         self._require_authority()
-        result = self.context.resolve_conflict(conflict_id, resolution, status)
+        result = self.context.resolve_conflict(
+            conflict_id, resolution, status, tenant_id=tenant_id
+        )
         self.kernel.record_event(
             "omega.context.conflict.resolved",
             {"conflict_id": conflict_id, "status": status},
