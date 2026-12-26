@@ -135,7 +135,10 @@ def test_ide_project_api_requires_account_session(tmp_path, monkeypatch):
     client = TestClient(create_app(database_path=tmp_path / "ide-projects.sqlite3"))
 
     assert client.get("/projects").status_code == 401
-    assert client.post("/projects", json={"name": "Private", "language": "Python"}).status_code == 401
+    created = client.post(
+        "/projects", json={"name": "Private", "language": "Python"}
+    )
+    assert created.status_code == 401
 
 
 def test_ide_project_api_isolates_projects_between_accounts(tmp_path, monkeypatch):
