@@ -142,3 +142,6 @@
 .ide-editor-actions button:disabled,.ide-workspace-init button:disabled{opacity:.5;cursor:not-allowed}
 .ide-file-message{margin:0;color:#a5f3d0;font-size:10px}
 @media(max-width:760px){.ide-file-layout{grid-template-columns:1fr}.ide-file-list{max-height:180px}.ide-workspace-init{align-items:flex-start;flex-direction:column}}
+
+.ide-editor-actions .danger{border:1px solid #a34a4a;border-radius:6px;padding:9px 12px;background:#572b32;color:#ffe5e5;font-size:10px;font-weight:700;cursor:pointer}
+.ide-editor-actions .danger:disabled{opacity:.5;cursor:not-allowed}
