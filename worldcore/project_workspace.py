@@ -6,10 +6,12 @@ relative to a per-account project root and symlinks are rejected.
 from __future__ import annotations
 
 import hashlib
+import json
 import os
+from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
 from typing import Any
-from uuid import UUID
+from uuid import UUID, uuid4
 
 
 MAX_TEXT_BYTES = 1_000_000
@@ -217,6 +219,89 @@ class ProjectWorkspaceStore:
         target.unlink()
         return {"path": relative.as_posix(), "deleted": True}
 
+    def _history_directory(
+        self, user_id: str, project_id: str, relative: PurePosixPath
+    ) -> Path:
+        account_key = hashlib.sha256(user_id.encode("utf-8")).hexdigest()
+        project_key = self._project_key(project_id)
+        file_key = hashlib.sha256(relative.as_posix().encode("utf-8")).hexdigest()
+        history_root = self.root / ".history"
+        account_root = history_root / account_key
+        project_root = account_root / project_key
+        target = project_root / file_key
+        for directory in (history_root, account_root, project_root, target):
+            if directory.is_symlink():
+                raise ProjectWorkspaceError("Symbolic links are not allowed in file history")
+        history_root.mkdir(parents=True, exist_ok=True)
+        account_root.mkdir(exist_ok=True)
+        project_root.mkdir(exist_ok=True)
+        target.mkdir(exist_ok=True)
+        if not target.resolve().is_relative_to(history_root.resolve()):
+            raise ProjectWorkspaceError("File history path escapes its storage root")
+        return target
+
+    def _snapshot_text(
+        self, user_id: str, project_id: str, relative: PurePosixPath, content: str
+    ) -> str:
+        version_id = str(uuid4())
+        directory = self._history_directory(user_id, project_id, relative)
+        snapshot = {
+            "version_id": version_id,
+            "path": relative.as_posix(),
+            "created_at": datetime.now(timezone.utc).isoformat(),
+            "content": content,
+        }
+        destination = directory / f"{version_id}.json"
+        temporary = directory / f".{version_id}.tmp"
+        temporary.write_text(json.dumps(snapshot, ensure_ascii=False), encoding="utf-8")
+        temporary.replace(destination)
+        return version_id
+
+    def list_versions(
+        self, user_id: str, project_id: str, path: str
+    ) -> dict[str, Any]:
+        self._checked_workspace(user_id, project_id)
+        relative = self._relative_path(path)
+        directory = self._history_directory(user_id, project_id, relative)
+        versions: list[dict[str, Any]] = []
+        for snapshot_path in directory.glob("*.json"):
+            try:
+                snapshot = json.loads(snapshot_path.read_text(encoding="utf-8"))
+                if snapshot.get("path") != relative.as_posix():
+                    continue
+                versions.append({
+                    "version_id": snapshot["version_id"],
+                    "path": relative.as_posix(),
+                    "created_at": snapshot["created_at"],
+                    "size": len(snapshot["content"].encode("utf-8")),
+                })
+            except (OSError, ValueError, KeyError, TypeError):
+                continue
+        versions.sort(key=lambda item: item["created_at"], reverse=True)
+        return {"versions": versions[:50], "truncated": len(versions) > 50}
+
+    def restore_version(
+        self, user_id: str, project_id: str, path: str, version_id: str
+    ) -> dict[str, Any]:
+        self._checked_workspace(user_id, project_id)
+        relative = self._relative_path(path)
+        try:
+            version_key = str(UUID(version_id))
+        except (ValueError, TypeError, AttributeError) as exc:
+            raise ProjectWorkspaceError("Invalid file version identifier") from exc
+        directory = self._history_directory(user_id, project_id, relative)
+        snapshot_path = directory / f"{version_key}.json"
+        if snapshot_path.is_symlink() or not snapshot_path.is_file():
+            raise FileNotFoundError("File version not found")
+        try:
+            snapshot = json.loads(snapshot_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as exc:
+            raise ProjectWorkspaceError("File version is unreadable") from exc
+        if snapshot.get("path") != relative.as_posix() or not isinstance(snapshot.get("content"), str):
+            raise ProjectWorkspaceError("File version does not match the requested path")
+        restored = self.write_text(user_id, project_id, relative.as_posix(), snapshot["content"])
+        return {"path": relative.as_posix(), "version_id": version_key, "restored": True, **restored}
+
     def write_text(self, user_id: str, project_id: str, path: str, content: str) -> dict[str, Any]:
         if not isinstance(content, str):
             raise ProjectWorkspaceError("File content must be text")
@@ -228,5 +313,13 @@ class ProjectWorkspaceStore:
         target = self._target(workspace, relative, create_parents=True)
         if target.exists() and not target.is_file():
             raise ProjectWorkspaceError("Target path is not a regular file")
+        if target.exists():
+            if target.stat().st_size > MAX_TEXT_BYTES:
+                raise ProjectWorkspaceError("Existing file exceeds the 1 MB text-file limit")
+            try:
+                previous_content = target.read_text(encoding="utf-8")
+            except UnicodeDecodeError as exc:
+                raise ProjectWorkspaceError("Only UTF-8 text files are supported") from exc
+            self._snapshot_text(user_id, project_id, relative, previous_content)
         target.write_text(content, encoding="utf-8")
         return {"path": relative.as_posix(), "size": len(encoded), "saved": True}
