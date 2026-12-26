@@ -220,3 +220,52 @@ def test_workspace_rename_and_delete_reject_path_traversal(tmp_path):
         store.rename_file("account-a", project_id, "safe.txt", "../outside.txt")
     with pytest.raises(ProjectWorkspaceError):
         store.delete_file("account-a", project_id, "../safe.txt")
+
+
+
+def test_project_file_rename_delete_api_is_authenticated_and_conflict_safe(tmp_path, monkeypatch):
+    monkeypatch.delenv("WORLDCORE_API_TOKEN", raising=False)
+    monkeypatch.delenv("WORLDCORE_READ_TOKEN", raising=False)
+    owner = _authenticated_client(
+        tmp_path / "rename-delete.sqlite3", "rename-owner@example.test"
+    )
+    other = _authenticated_client(
+        tmp_path / "rename-delete.sqlite3", "rename-other@example.test"
+    )
+    created = owner.post(
+        "/projects", json={"name": "File actions", "language": "Python"}
+    )
+    assert created.status_code == 201
+    project_id = created.json()["project_id"]
+    assert owner.post(f"/projects/{project_id}/workspace").status_code == 200
+    for path, content in [("old.txt", "old"), ("taken.txt", "keep")]:
+        response = owner.put(
+            f"/projects/{project_id}/files/content",
+            json={"path": path, "content": content},
+        )
+        assert response.status_code == 200
+
+    conflict = owner.post(
+        f"/projects/{project_id}/files/rename",
+        json={"source_path": "old.txt", "destination_path": "taken.txt"},
+    )
+    assert conflict.status_code == 409
+    assert owner.get(
+        f"/projects/{project_id}/files/content", params={"path": "taken.txt"}
+    ).json()["content"] == "keep"
+
+    renamed = owner.post(
+        f"/projects/{project_id}/files/rename",
+        json={"source_path": "old.txt", "destination_path": "new.txt"},
+    )
+    assert renamed.status_code == 200
+    assert renamed.json()["path"] == "new.txt"
+    assert other.delete(
+        f"/projects/{project_id}/files/content", params={"path": "new.txt"}
+    ).status_code == 404
+
+    deleted = owner.delete(
+        f"/projects/{project_id}/files/content", params={"path": "new.txt"}
+    )
+    assert deleted.status_code == 200
+    assert deleted.json()["deleted"] is True
