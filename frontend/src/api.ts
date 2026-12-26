@@ -181,12 +181,29 @@ export type IDEProject = {
   updated_at: string;
 };
 
+export type AccountUser = { user_id: string; email: string; display_name: string; status?: string };
+export type AccountSession = { user: AccountUser; access_token: string; token_type: string; expires_in: number };
+
 const baseUrl = (import.meta.env.VITE_API_BASE_URL ?? "").replace(/\/$/, "");
+let accountToken: string | null = typeof window === "undefined"
+  ? null
+  : window.sessionStorage.getItem("worldcore.account_token");
+
+export function setAccountToken(token: string | null): void {
+  accountToken = token;
+  if (typeof window !== "undefined") {
+    if (token) window.sessionStorage.setItem("worldcore.account_token", token);
+    else window.sessionStorage.removeItem("worldcore.account_token");
+  }
+}
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const headers = new Headers(init?.headers);
+  headers.set("Content-Type", "application/json");
+  if (accountToken) headers.set("Authorization", `Bearer ${accountToken}`);
   const response = await fetch(`${baseUrl}${path}`, {
     ...init,
-    headers: { "Content-Type": "application/json", ...init?.headers }
+    headers
   });
   if (!response.ok) {
     const body = await response.json().catch(() => null) as { detail?: string } | null;
@@ -232,6 +249,17 @@ export const api = {
   entitlements: () => request<EntitlementCatalogue>("/entitlements"),
   languageEcosystem: () => request<any>("/language-ecosystem/status"),
   webDevelopment: () => request<WebDevelopmentSnapshot>("/web-development/catalogue"),
+  registerAccount: (payload: { email: string; display_name: string; password: string }) => request<AccountUser>("/auth/register", { method: "POST", body: JSON.stringify(payload) }),
+  loginAccount: async (payload: { email: string; password: string }) => {
+    const session = await request<AccountSession>("/auth/login", { method: "POST", body: JSON.stringify(payload) });
+    setAccountToken(session.access_token);
+    return session.user;
+  },
+  currentAccount: () => request<AccountUser>("/auth/me"),
+  logoutAccount: async () => {
+    try { await request<{ logged_out: boolean }>("/auth/logout", { method: "POST" }); }
+    finally { setAccountToken(null); }
+  },
   projects: () => request<{ projects: IDEProject[] }>("/projects"),
   createProject: (payload: { name: string; description: string; language: string; framework: string }) => request<IDEProject>("/projects", { method: "POST", body: JSON.stringify(payload) }),
   project: (projectId: string) => request<IDEProject>(`/projects/${encodeURIComponent(projectId)}`),
