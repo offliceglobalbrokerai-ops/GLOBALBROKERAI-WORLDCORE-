@@ -53,8 +53,11 @@ class ProjectWorkspaceStore:
             raise ProjectWorkspaceError("A relative file path is required")
         if "\x00" in path or "\\" in path:
             raise ProjectWorkspaceError("Invalid file path")
+        raw_parts = path.split("/")
+        if any(part in {"", ".", "..", ".git"} for part in raw_parts):
+            raise ProjectWorkspaceError("File path must stay inside the project workspace")
         relative = PurePosixPath(path)
-        if relative.is_absolute() or any(part in {"", ".", "..", ".git"} for part in relative.parts):
+        if relative.is_absolute():
             raise ProjectWorkspaceError("File path must stay inside the project workspace")
         return relative
 
@@ -62,6 +65,8 @@ class ProjectWorkspaceStore:
         if not workspace.exists() or not workspace.is_dir():
             raise FileNotFoundError("Project workspace is not initialized")
         resolved_workspace = workspace.resolve()
+        if not resolved_workspace.is_relative_to(self.root):
+            raise ProjectWorkspaceError("Workspace path is outside the configured root")
         current = resolved_workspace
         for part in relative.parts[:-1]:
             current = current / part
@@ -86,6 +91,9 @@ class ProjectWorkspaceStore:
         workspace = self._workspace(user_id, project_id)
         if not workspace.exists():
             raise FileNotFoundError("Project workspace is not initialized")
+        workspace = workspace.resolve()
+        if not workspace.is_relative_to(self.root):
+            raise ProjectWorkspaceError("Workspace path is outside the configured root")
         files: list[dict[str, Any]] = []
         for current, directories, filenames in os.walk(workspace, followlinks=False):
             current_path = Path(current)
