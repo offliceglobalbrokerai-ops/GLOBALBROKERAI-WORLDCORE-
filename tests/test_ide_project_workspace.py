@@ -46,6 +46,7 @@ def test_workspace_isolates_accounts_and_rejects_unknown_projects(tmp_path):
     store.initialize("account-a", project_id)
     store.write_text("account-a", project_id, "notes.txt", "private")
 
+    store.initialize("account-b", project_id)
     assert store.list_files("account-b", project_id)["files"] == []
     with pytest.raises(FileNotFoundError):
         store.read_text("account-b", project_id, "notes.txt")
