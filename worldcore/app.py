@@ -642,8 +642,9 @@ def create_app(
     ):
         user, _ = require_account(request)
         try:
+            # Audit identity must come from the authenticated session, not request JSON.
             return omega.approve_agent_workflow(
-                workflow_id, payload.approved_by, tenant_id=str(user["user_id"])
+                workflow_id, str(user["user_id"]), tenant_id=str(user["user_id"])
             )
         except KeyError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
@@ -2102,6 +2103,12 @@ def create_app(
             )
         data = dict(data)
         data["tenant_id"] = str(user["user_id"])
+        # Keep audit actors tied to the authenticated session in both sync and async paths.
+        if 401 <= sequence <= 450:
+            if action == "approve":
+                data["approved_by"] = str(user["user_id"])
+            if action == "review_step":
+                data["reviewer"] = str(user["user_id"])
         try:
             kernel.require_capability(
                 application.state.ai_runtime_module_id,
