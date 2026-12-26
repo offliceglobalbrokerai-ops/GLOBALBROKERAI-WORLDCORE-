@@ -19,7 +19,9 @@ class LanguageEcosystemIntegration:
     service_id = "worldcore.language_ecosystem"
     version = "1.0.0"
 
-    def __init__(self, orchestrator: AIOrchestrator, omega: OmegaControlPlane, kernel: Kernel) -> None:
+    def __init__(
+        self, orchestrator: AIOrchestrator, omega: OmegaControlPlane, kernel: Kernel
+    ) -> None:
         self.orchestrator = orchestrator
         self.omega = omega
         self.kernel = kernel
