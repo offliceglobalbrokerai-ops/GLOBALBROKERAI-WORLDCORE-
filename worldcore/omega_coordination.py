@@ -162,35 +162,51 @@ class OmegaWorkflowStore:
                 ).fetchall()
         return [self.get(row["workflow_id"], tenant_id=tenant_id) for row in rows]
 
-    def set_workflow(self, workflow_id: str, status: str, approved_by: str | None = None) -> dict[str, Any]:
+    def set_workflow(
+        self, workflow_id: str, status: str, approved_by: str | None = None,
+        tenant_id: str | None = None,
+    ) -> dict[str, Any]:
+        statement = """UPDATE omega_workflows SET status=?,approved_by=COALESCE(?,approved_by),
+            updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE workflow_id=?"""
+        parameters: tuple[Any, ...] = (status, approved_by, workflow_id)
+        if tenant_id is not None:
+            statement += " AND tenant_id=?"
+            parameters += (tenant_id,)
         with self._lock, self._db:
-            cursor = self._db.execute(
-                """UPDATE omega_workflows SET status=?,approved_by=COALESCE(?,approved_by),
-                updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE workflow_id=?""",
-                (status, approved_by, workflow_id),
-            )
+            cursor = self._db.execute(statement, parameters)
             if cursor.rowcount != 1:
                 raise KeyError("Workflow not found")
-        return self.get(workflow_id)
+        return self.get(workflow_id, tenant_id=tenant_id)
 
-    def set_step(self, workflow_id: str, step_id: str, state: str, *,
-                 task_id: str | None = None, attempts: int | None = None,
-                 result: Any = None, error: str | None = None,
-                 clear_task: bool = False) -> dict[str, Any]:
+    def set_step(
+        self, workflow_id: str, step_id: str, state: str, *,
+        task_id: str | None = None, attempts: int | None = None,
+        result: Any = None, error: str | None = None,
+        clear_task: bool = False, tenant_id: str | None = None,
+    ) -> dict[str, Any]:
         encoded = json.dumps(result, ensure_ascii=False, sort_keys=True) if result is not None else None
+        statement = """UPDATE omega_workflow_steps SET state=?,
+            task_id=CASE WHEN ? THEN NULL ELSE COALESCE(?,task_id) END,
+            attempts=COALESCE(?,attempts),
+            result_json=CASE WHEN ? THEN ? ELSE result_json END,
+            error=?, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
+            WHERE workflow_id=? AND step_id=?"""
+        parameters: tuple[Any, ...] = (
+            state, int(clear_task), task_id, attempts, int(result is not None),
+            encoded, error, workflow_id, step_id,
+        )
+        if tenant_id is not None:
+            statement += """ AND EXISTS (
+                SELECT 1 FROM omega_workflows
+                WHERE omega_workflows.workflow_id=omega_workflow_steps.workflow_id
+                AND omega_workflows.tenant_id=?
+            )"""
+            parameters += (tenant_id,)
         with self._lock, self._db:
-            cursor = self._db.execute(
-                """UPDATE omega_workflow_steps SET state=?,
-                task_id=CASE WHEN ? THEN NULL ELSE COALESCE(?,task_id) END,
-                attempts=COALESCE(?,attempts),
-                result_json=CASE WHEN ? THEN ? ELSE result_json END,
-                error=?, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')
-                WHERE workflow_id=? AND step_id=?""",
-                (state, int(clear_task), task_id, attempts, int(result is not None), encoded, error, workflow_id, step_id),
-            )
+            cursor = self._db.execute(statement, parameters)
             if cursor.rowcount != 1:
                 raise KeyError("Workflow step not found")
-        workflow = self.get(workflow_id)
+        workflow = self.get(workflow_id, tenant_id=tenant_id)
         return next(step for step in workflow["steps"] if step["step_id"] == step_id)
 
 
@@ -285,7 +301,7 @@ class OmegaCoordinationEngine:
         workflow = self.get_workflow(workflow_id, tenant_id=tenant_id)
         if workflow["status"] != "awaiting_approval":
             raise ValueError("Workflow is not awaiting approval")
-        updated = self.store.set_workflow(workflow_id, "queued", approved_by.strip())
+        updated = self.store.set_workflow(workflow_id, "queued", approved_by.strip(), tenant_id=tenant_id)
         self._audit("omega.workflow.approved", {"workflow_id": workflow_id}, approved_by.strip())
         return updated
 
@@ -302,10 +318,10 @@ class OmegaCoordinationEngine:
                 continue
             dependency_map = {item["step_id"]: item for item in workflow["steps"]}
             if any(dependency_map[dep]["state"] != "succeeded" for dep in step["depends_on"]):
-                self.store.set_step(workflow_id, step["step_id"], "blocked")
+                self.store.set_step(workflow_id, step["step_id"], "blocked", tenant_id=task_tenant_id)
                 continue
             if step["state"] == "blocked":
-                self.store.set_step(workflow_id, step["step_id"], "ready")
+                self.store.set_step(workflow_id, step["step_id"], "ready", tenant_id=task_tenant_id)
             task_id = step["task_id"] or f"{workflow_id}:{step['step_id']}"
             prior_results = {}
             for dependency_id in step["depends_on"]:
@@ -336,7 +352,7 @@ class OmegaCoordinationEngine:
             elif existing["state"] in {"cancelled", "succeeded"}:
                 attempts = step["attempts"] + 1
                 if attempts > step["max_attempts"]:
-                    self.store.set_step(workflow_id, step["step_id"], "failed", error="Step retry limit reached after terminal task")
+                    self.store.set_step(workflow_id, step["step_id"], "failed", error="Step retry limit reached after terminal task", tenant_id=task_tenant_id)
                     continue
                 task_id = f"{workflow_id}:{step['step_id']}:attempt:{attempts}"
                 retry_existing = self.fleet.store.get_task(
@@ -358,7 +374,7 @@ class OmegaCoordinationEngine:
             else:
                 continue
             self.store.set_step(workflow_id, step["step_id"], "dispatched",
-                                task_id=task_id, attempts=attempts, error=None)
+                                task_id=task_id, attempts=attempts, error=None, tenant_id=task_tenant_id)
             self._audit("omega.workflow.step.dispatched", {
                 "workflow_id": workflow_id, "step_id": step["step_id"],
                 "task_id": task_id, "agent_id": step["agent_id"], "attempt": attempts,
@@ -381,7 +397,7 @@ class OmegaCoordinationEngine:
             if task is None:
                 continue
             if task["state"] == "running" and step["state"] != "running":
-                self.store.set_step(workflow_id, step["step_id"], "running")
+                self.store.set_step(workflow_id, step["step_id"], "running", tenant_id=task_tenant_id)
                 self._audit("omega.workflow.step.started", {
                     "workflow_id": workflow_id, "step_id": step["step_id"],
                     "task_id": step["task_id"], "agent_id": step["agent_id"],
@@ -389,7 +405,7 @@ class OmegaCoordinationEngine:
             elif task["state"] == "succeeded" and step["state"] not in {"succeeded", "review_pending"}:
                 next_state = "review_pending" if step["agent_id"] == "agent-40" else "succeeded"
                 self.store.set_step(workflow_id, step["step_id"], next_state,
-                                    result=task.get("result"), error=None)
+                                    result=task.get("result"), error=None, tenant_id=task_tenant_id)
                 self._audit(
                     "omega.workflow.step.review_pending" if next_state == "review_pending"
                     else "omega.workflow.step.succeeded",
@@ -415,7 +431,7 @@ class OmegaCoordinationEngine:
                     )
             elif task["state"] in {"failed", "cancelled"} and step["state"] != task["state"]:
                 self.store.set_step(workflow_id, step["step_id"], task["state"],
-                                    error=task.get("error"))
+                                    error=task.get("error"), tenant_id=task_tenant_id)
                 self._audit(f"omega.workflow.step.{task['state']}", {
                     "workflow_id": workflow_id, "step_id": step["step_id"],
                     "task_id": step["task_id"], "agent_id": step["agent_id"],
@@ -438,7 +454,7 @@ class OmegaCoordinationEngine:
         else:
             target = workflow["status"]
         if target != workflow["status"]:
-            workflow = self.store.set_workflow(workflow_id, target)
+            workflow = self.store.set_workflow(workflow_id, target, tenant_id=task_tenant_id)
         return workflow
 
     def review_step(
@@ -471,13 +487,14 @@ class OmegaCoordinationEngine:
         if outcome == "accepted":
             self.store.set_step(
                 workflow_id, step_id, "succeeded",
-                result=task.get("result"), error=None,
+                result=task.get("result"), error=None, tenant_id=task_tenant_id,
             )
             return self.reconcile(workflow_id, tenant_id=task_tenant_id)
         self.store.set_step(
             workflow_id, step_id, "blocked",
             clear_task=True,
             error=findings.strip() or "Independent auditor requested revision",
+            tenant_id=task_tenant_id,
         )
         return self.pause_for_conflict(
             workflow_id,
@@ -513,8 +530,8 @@ class OmegaCoordinationEngine:
             raise ValueError("Agent task is not eligible for retry")
         next_attempt = max(step["attempts"] + 1, int(task.get("attempt_count", 0)) + 1)
         self.store.set_step(workflow_id, step_id, "dispatched",
-                            attempts=next_attempt, error=None)
-        self.store.set_workflow(workflow_id, "queued")
+                            attempts=next_attempt, error=None, tenant_id=task_tenant_id)
+        self.store.set_workflow(workflow_id, "queued", tenant_id=task_tenant_id)
         self._audit("omega.workflow.step.retried", {
             "workflow_id": workflow_id, "step_id": step_id,
             "attempt": next_attempt,
@@ -542,7 +559,7 @@ class OmegaCoordinationEngine:
                 source_type="agent_workflow",
                 source_id=workflow_id,
             )
-        self.store.set_workflow(workflow_id, "paused_conflict")
+        self.store.set_workflow(workflow_id, "paused_conflict", tenant_id=task_tenant_id)
         for step in workflow["steps"]:
             if step["task_id"]:
                 self.fleet.store.request_cancel(
@@ -577,7 +594,7 @@ class OmegaCoordinationEngine:
                     self.store.set_step(
                         workflow_id, step["step_id"], "ready",
                         clear_task=step["state"] == "cancelled",
-                        error=step.get("error"),
+                        error=step.get("error"), tenant_id=task_tenant_id,
                     )
         updated = self.store.set_workflow(workflow_id, "queued")
         self._audit("omega.workflow.resumed", {"workflow_id": workflow_id}, "omega")
@@ -597,8 +614,8 @@ class OmegaCoordinationEngine:
                 )
             if step["state"] not in {"succeeded", "failed", "cancelled"}:
                 self.store.set_step(workflow_id, step["step_id"], "cancelled",
-                                    error="Cancelled by operator")
-        updated = self.store.set_workflow(workflow_id, "cancelled")
+                                    error="Cancelled by operator", tenant_id=task_tenant_id)
+        updated = self.store.set_workflow(workflow_id, "cancelled", tenant_id=task_tenant_id)
         self._audit("omega.workflow.cancelled", {"workflow_id": workflow_id}, "operator")
         return updated
 
