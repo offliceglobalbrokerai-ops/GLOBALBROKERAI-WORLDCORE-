@@ -80,7 +80,9 @@ class ProjectWorkspaceStore:
             raise ProjectWorkspaceError("File path must stay inside the project workspace")
         return relative
 
-    def _target(self, workspace: Path, relative: PurePosixPath, *, create_parents: bool = False) -> Path:
+    def _target(
+        self, workspace: Path, relative: PurePosixPath, *, create_parents: bool = False
+    ) -> Path:
         if not workspace.exists() or not workspace.is_dir():
             raise FileNotFoundError("Project workspace is not initialized")
         resolved_workspace = workspace.resolve()
