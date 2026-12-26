@@ -52,14 +52,30 @@ def test_project_store_validates_input_and_limit(tmp_path):
         store.list_projects(limit=0)
 
 
-def _client(tmp_path, monkeypatch):
+def _client(database_path, monkeypatch, email="owner@example.test"):
     monkeypatch.delenv("WORLDCORE_API_TOKEN", raising=False)
     monkeypatch.delenv("WORLDCORE_READ_TOKEN", raising=False)
-    return TestClient(create_app(database_path=tmp_path / "ide-projects.sqlite3"))
+    client = TestClient(create_app(database_path=database_path))
+    registered = client.post(
+        "/auth/register",
+        json={
+            "email": email,
+            "display_name": "IDE Owner",
+            "password": "Secure-test-password-2026",
+        },
+    )
+    assert registered.status_code == 201
+    logged_in = client.post(
+        "/auth/login",
+        json={"email": email, "password": "Secure-test-password-2026"},
+    )
+    assert logged_in.status_code == 200
+    client.headers.update({"Authorization": f"Bearer {logged_in.json()['access_token']}"})
+    return client
 
 
 def test_ide_project_api_creates_lists_and_reads_metadata(tmp_path, monkeypatch):
-    client = _client(tmp_path, monkeypatch)
+    client = _client(tmp_path / "ide-projects.sqlite3", monkeypatch)
     payload = {
         "name": "Customer portal",
         "description": "First local IDE project",
@@ -72,6 +88,7 @@ def test_ide_project_api_creates_lists_and_reads_metadata(tmp_path, monkeypatch)
     project = created.json()
     assert project["name"] == payload["name"]
     assert project["status"] == "planned"
+    assert project["workspace_id"] == client.get("/auth/me").json()["user_id"]
 
     listed = client.get("/projects")
     assert listed.status_code == 200
@@ -83,7 +100,7 @@ def test_ide_project_api_creates_lists_and_reads_metadata(tmp_path, monkeypatch)
 
 
 def test_ide_project_api_rejects_duplicate_and_unknown_project(tmp_path, monkeypatch):
-    client = _client(tmp_path, monkeypatch)
+    client = _client(tmp_path / "ide-projects.sqlite3", monkeypatch)
     payload = {"name": "Duplicate", "language": "Python"}
 
     assert client.post("/projects", json=payload).status_code == 201
@@ -99,7 +116,7 @@ def test_ide_project_api_rejects_duplicate_and_unknown_project(tmp_path, monkeyp
 
 def test_ide_project_creation_does_not_create_project_directories(tmp_path, monkeypatch):
     database = tmp_path / "ide-projects.sqlite3"
-    client = _client(tmp_path, monkeypatch)
+    client = _client(database, monkeypatch)
 
     response = client.post(
         "/projects",
@@ -109,3 +126,28 @@ def test_ide_project_creation_does_not_create_project_directories(tmp_path, monk
     assert response.status_code == 201
     assert database.is_file()
     assert list(tmp_path.iterdir()) == [database]
+
+
+
+def test_ide_project_api_requires_account_session(tmp_path, monkeypatch):
+    monkeypatch.delenv("WORLDCORE_API_TOKEN", raising=False)
+    monkeypatch.delenv("WORLDCORE_READ_TOKEN", raising=False)
+    client = TestClient(create_app(database_path=tmp_path / "ide-projects.sqlite3"))
+
+    assert client.get("/projects").status_code == 401
+    assert client.post("/projects", json={"name": "Private", "language": "Python"}).status_code == 401
+
+
+def test_ide_project_api_isolates_projects_between_accounts(tmp_path, monkeypatch):
+    database = tmp_path / "shared-ide-projects.sqlite3"
+    owner = _client(database, monkeypatch, "owner@example.test")
+    other = _client(database, monkeypatch, "other@example.test")
+    created = owner.post(
+        "/projects", json={"name": "Private portal", "language": "TypeScript"}
+    )
+    assert created.status_code == 201
+    project_id = created.json()["project_id"]
+
+    assert other.get("/projects").json()["projects"] == []
+    assert other.get(f"/projects/{project_id}").status_code == 404
+    assert owner.get(f"/projects/{project_id}").status_code == 200
