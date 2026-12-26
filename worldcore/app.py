@@ -500,7 +500,10 @@ def create_app(
     @application.get("/projects/{project_id}", tags=["ide-projects"])
     def get_ide_project(project_id: str) -> dict[str, object]:
         """Return one project metadata record from the local IDE workspace."""
-        project = application.state.project_store.get_project(project_id)
+        try:
+            project = application.state.project_store.get_project(project_id)
+        except ValueError as exc:
+            raise HTTPException(status_code=404, detail="Project not found") from exc
         if project is None:
             raise HTTPException(status_code=404, detail="Project not found")
         return project
