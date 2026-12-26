@@ -123,8 +123,8 @@ class OmegaControlPlane:
         return self.decision_center.list_subfunctions(group_number)
 
     def execute_decision_center_capability(
-        self, function_id: str, payload: dict[str, Any] | None = None,
-        tenant_id: str = "default", case_id: str = "default",
+        self, function_id: str, payload: dict[str, Any] | None = None, *,
+        tenant_id: str, case_id: str,
         expected_revision: int | None = None,
     ):
         self._require_authority()
@@ -143,8 +143,8 @@ class OmegaControlPlane:
         return result
 
     def execute_decision_center_chain(
-        self, function_ids: list[str], payload: dict[str, Any] | None = None,
-        tenant_id: str = "default", case_id: str = "default",
+        self, function_ids: list[str], payload: dict[str, Any] | None = None, *,
+        tenant_id: str, case_id: str,
     ):
         self._require_authority()
         self.bind_decision_center_services()
