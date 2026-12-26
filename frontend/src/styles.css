@@ -52,3 +52,33 @@
 .language-entry small{max-width:58%;text-align:right;font-size:9px;line-height:1.5;overflow-wrap:anywhere}
 .language-safety-note{margin:14px 0 0;padding:11px;border:1px solid #315141;border-radius:7px;background:#102019;color:#a8d7bd;font-size:10px;line-height:1.5}
 @media(max-width:760px){.language-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.language-integration-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.language-family-grid{grid-template-columns:1fr}}
+
+
+/* Interactive Web Development & Engineering catalogue */
+.web-development-panel{margin:16px 0}
+.webdev-metrics,.webdev-integrations{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px;margin:14px 0}
+.webdev-metrics>div,.webdev-integrations>div{display:flex;flex-direction:column;gap:5px;padding:12px;border:1px solid #293847;border-radius:7px;background:#101923;min-width:0}
+.webdev-metrics strong{font-size:20px;color:#e8f2fc}
+.webdev-metrics small,.webdev-integrations small{font-size:10px;color:#91a1b2}
+.webdev-integrations strong{font-size:11px}
+.webdev-integrations span{font-size:9px;letter-spacing:.08em}
+.webdev-tree{display:grid;gap:10px;margin-top:16px}
+.webdev-section{border:1px solid #304254;border-radius:8px;background:#101923;overflow:hidden}
+.webdev-section-toggle{width:100%;display:flex;align-items:center;justify-content:space-between;gap:14px;padding:14px;border:0;background:#172536;color:#e8edf5;text-align:left;cursor:pointer}
+.webdev-section-toggle strong,.webdev-section-toggle small{display:block}
+.webdev-section-toggle strong{font-size:13px}
+.webdev-section-toggle small{font-size:10px;color:#91a1b2;margin-top:5px;line-height:1.5}
+.webdev-section-toggle>span:last-child{font-size:20px;color:#a5f3d0}
+.webdev-groups{padding:12px;display:grid;gap:14px}
+.webdev-group h3{margin:0 0 8px;font-size:11px;letter-spacing:.08em;color:#a5f3d0}
+.webdev-items{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.webdev-item{min-width:0;border:1px solid #293847;border-radius:6px;background:#141e29;padding:10px}
+.webdev-item summary{display:flex;align-items:center;justify-content:space-between;gap:8px;cursor:pointer;list-style:none;font-size:11px}
+.webdev-item summary::-webkit-details-marker{display:none}
+.webdev-item summary>span:first-child{min-width:0}
+.webdev-item summary>span:last-child{font-size:8px;text-align:right}
+.webdev-item summary small{display:block;color:#8292a4;font-size:9px;margin-top:4px}
+.webdev-item p{font-size:10px;line-height:1.5;color:#aab7c5;margin:10px 0 7px}
+.webdev-item>small{display:block;color:#8292a4;font-size:9px;line-height:1.5;overflow-wrap:anywhere;margin-top:4px}
+.webdev-safety{padding:11px;border:1px solid #315141;border-radius:7px;background:#102019;color:#a8d7bd;font-size:9px;line-height:1.5;letter-spacing:.04em}
+@media(max-width:760px){.webdev-metrics,.webdev-integrations{grid-template-columns:repeat(2,minmax(0,1fr))}.webdev-items{grid-template-columns:1fr}}
