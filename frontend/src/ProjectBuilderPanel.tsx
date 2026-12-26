@@ -92,6 +92,11 @@ export default function ProjectBuilderPanel() {
       return;
     }
     let active = true;
+    setFiles([]);
+    setWorkspaceReady(false);
+    setActiveFilePath("");
+    setFileContent("");
+    setFileMessage("");
     void api.projectFiles(selectedId).then((result) => {
       if (!active) return;
       setFiles(result.files);
@@ -143,6 +148,8 @@ export default function ProjectBuilderPanel() {
       setSelectedId("");
       setFiles([]);
       setWorkspaceReady(false);
+      setActiveFilePath("");
+      setFileContent("");
       setSaving(false);
     }
   }
