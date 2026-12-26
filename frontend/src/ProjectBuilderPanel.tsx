@@ -21,6 +21,8 @@ export default function ProjectBuilderPanel() {
   const [fileContent, setFileContent] = useState("");
   const [fileBusy, setFileBusy] = useState(false);
   const [fileMessage, setFileMessage] = useState("");
+  const [renamePath, setRenamePath] = useState("");
+  const [renaming, setRenaming] = useState(false);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -206,6 +208,47 @@ export default function ProjectBuilderPanel() {
     }
   }
 
+  async function renameFile() {
+    if (!selectedId || !activeFilePath || !renamePath.trim()) return;
+    const sourcePath = activeFilePath;
+    const destinationPath = renamePath.trim();
+    setFileBusy(true);
+    setFileMessage("");
+    try {
+      await api.renameProjectFile(selectedId, sourcePath, destinationPath);
+      const result = await api.projectFiles(selectedId);
+      setFiles(result.files);
+      setActiveFilePath(destinationPath);
+      setRenamePath("");
+      setRenaming(false);
+      setFileMessage("File renamed");
+    } catch (reason) {
+      setFileMessage(reason instanceof Error ? reason.message : "File could not be renamed");
+    } finally {
+      setFileBusy(false);
+    }
+  }
+
+  async function deleteFile() {
+    if (!selectedId || !activeFilePath) return;
+    if (!window.confirm(`Delete ${activeFilePath}? This cannot be undone.`)) return;
+    setFileBusy(true);
+    setFileMessage("");
+    try {
+      await api.deleteProjectFile(selectedId, activeFilePath);
+      setActiveFilePath("");
+      setFileContent("");
+      setRenamePath("");
+      setRenaming(false);
+      await loadFiles(selectedId);
+      setFileMessage("File deleted");
+    } catch (reason) {
+      setFileMessage(reason instanceof Error ? reason.message : "File could not be deleted");
+    } finally {
+      setFileBusy(false);
+    }
+  }
+
   async function saveFile() {
     if (!selectedId || !activeFilePath.trim()) return;
     setFileBusy(true);
@@ -291,8 +334,15 @@ export default function ProjectBuilderPanel() {
                 </aside>
                 <div className="ide-editor">
                   <label>Relative file path<input value={activeFilePath} onChange={(event) => setActiveFilePath(event.target.value)} maxLength={512} placeholder="src/main.py" /></label>
+                  {renaming && <label>New file path<input value={renamePath} onChange={(event) => setRenamePath(event.target.value)} maxLength={512} placeholder="src/renamed.py" /></label>}
                   <textarea value={fileContent} onChange={(event) => setFileContent(event.target.value)} rows={18} maxLength={1_000_000} spellCheck={false} placeholder="Write UTF-8 source or text here…" />
-                  <div className="ide-editor-actions"><button onClick={() => { setActiveFilePath(""); setFileContent(""); setFileMessage(""); }} disabled={fileBusy}>New file</button><button onClick={() => void saveFile()} disabled={fileBusy || !activeFilePath.trim()}>{fileBusy ? "Saving…" : "Save file"}</button></div>
+                  <div className="ide-editor-actions">
+                    <button onClick={() => { setActiveFilePath(""); setFileContent(""); setRenaming(false); setRenamePath(""); setFileMessage(""); }} disabled={fileBusy}>New file</button>
+                    {activeFilePath && !renaming && <button className="secondary" onClick={() => { setRenamePath(activeFilePath); setRenaming(true); }} disabled={fileBusy}>Rename</button>}
+                    {renaming && <><button className="secondary" onClick={() => { setRenaming(false); setRenamePath(""); }} disabled={fileBusy}>Cancel rename</button><button onClick={() => void renameFile()} disabled={fileBusy || !renamePath.trim()}>Confirm rename</button></>}
+                    {activeFilePath && !renaming && <button className="danger" onClick={() => void deleteFile()} disabled={fileBusy}>Delete file</button>}
+                    <button onClick={() => void saveFile()} disabled={fileBusy || !activeFilePath.trim()}>{fileBusy ? "Saving…" : "Save file"}</button>
+                  </div>
                 </div>
               </div>
             )}
