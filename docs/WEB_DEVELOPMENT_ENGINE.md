@@ -82,6 +82,7 @@ The local IDE now exposes a metadata-only project registry:
 - All project routes require a valid account bearer session; project ownership is derived from the authenticated user ID, never from a caller-supplied workspace ID.
 - WORLDCORE IDE includes account registration/sign-in and keeps the account token in session-scoped browser storage; it sends that token only to account-session and project endpoints.
 - `worldcore/project_store.py`: SQLite-backed registry with case-insensitive unique names per workspace.
+- OMEGA service bindings expose the project registry and workspace service for supervisory visibility; this does not grant execution permissions.
 - `worldcore/project_workspace.py`: account-hashed workspace roots, relative-path validation, symlink rejection, bounded file listing and UTF-8 text read/write.
 - `frontend/src/ProjectBuilderPanel.tsx`: account sign-in, project creation, private project list, file explorer and text editor.
 
