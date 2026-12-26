@@ -275,6 +275,8 @@ export const api = {
   projectFiles: (projectId: string) => request<IDEProjectFiles>(`/projects/${encodeURIComponent(projectId)}/files`),
   readProjectFile: (projectId: string, path: string) => request<IDEProjectFileContent>(`/projects/${encodeURIComponent(projectId)}/files/content?${new URLSearchParams({ path })}`),
   writeProjectFile: (projectId: string, path: string, content: string) => request<{ path: string; size: number; saved: boolean }>(`/projects/${encodeURIComponent(projectId)}/files/content`, { method: "PUT", body: JSON.stringify({ path, content }) }),
+  renameProjectFile: (projectId: string, source_path: string, destination_path: string) => request<{ source_path: string; path: string; renamed: boolean }>(`/projects/${encodeURIComponent(projectId)}/files/rename`, { method: "POST", body: JSON.stringify({ source_path, destination_path }) }),
+  deleteProjectFile: (projectId: string, path: string) => request<{ path: string; deleted: boolean }>(`/projects/${encodeURIComponent(projectId)}/files/content?${new URLSearchParams({ path })}`, { method: "DELETE" }),
   providers: () => request<{ providers: string[] }>("/ai/providers"),
   tasks: () => request<{ tasks: Task[] }>("/tasks?limit=100"),
   modules: () => request<{ modules: Array<{ module_id: string; version: string; state: string }> }>("/kernel/modules"),
