@@ -209,12 +209,14 @@ class OmegaContextStore:
                 conflict = {
                     "conflict_id": conflict_id, "subject": subject.strip(),
                     "description": description, "severity": "high", "status": "open",
+                    "tenant_id": tenant_id.strip() or "system",
                 }
         return {
             "decision_id": decision_id, "subject": subject.strip(),
             "decision": decision.strip(), "rationale": rationale,
             "evidence": evidence or [], "actor": actor.strip(),
-            "created_at": now, "conflict": conflict,
+            "created_at": now, "tenant_id": tenant_id.strip() or "system",
+            "conflict": conflict,
         }
 
     def list_decisions(
