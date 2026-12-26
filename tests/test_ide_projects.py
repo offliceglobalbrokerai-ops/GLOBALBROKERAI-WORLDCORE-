@@ -92,7 +92,9 @@ def test_ide_project_api_rejects_duplicate_and_unknown_project(tmp_path, monkeyp
     invalid = client.post("/projects", json={"name": " ", "language": "Python"})
     assert invalid.status_code == 422
     missing = client.get("/projects/not-a-project")
+    malformed = client.get("/projects/" + "x" * 100)
     assert missing.status_code == 404
+    assert malformed.status_code == 404
 
 
 def test_ide_project_creation_does_not_create_project_directories(tmp_path, monkeypatch):
