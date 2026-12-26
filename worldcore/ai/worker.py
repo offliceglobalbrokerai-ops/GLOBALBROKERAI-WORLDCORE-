@@ -36,9 +36,13 @@ class TaskWorker:
             return None
         return self._execute(task)
 
-    def recover_stale_tasks(self, stale_after_seconds: int = 900) -> int:
-        """Explicitly recover leases left behind by a crashed worker process."""
-        return self.store.recover_stale_tasks(stale_after_seconds)
+    def recover_stale_tasks(
+        self, stale_after_seconds: int = 900, *, tenant_id: str | None = None
+    ) -> int:
+        """Explicitly recover expired leases, optionally limited to one tenant."""
+        return self.store.recover_stale_tasks(
+            stale_after_seconds, tenant_id=tenant_id
+        )
 
     def _execute(self, task: dict[str, Any]) -> dict[str, Any]:
         task_id = str(task["task_id"])
@@ -50,7 +54,9 @@ class TaskWorker:
         def renew_lease() -> None:
             while not stop_heartbeat.wait(heartbeat_interval):
                 try:
-                    if not self.store.renew_task_lease(task_id, claim_token):
+                    if not self.store.renew_task_lease(
+                        task_id, claim_token, tenant_id=task.get("tenant_id")
+                    ):
                         lease_lost.set()
                         return
                 except Exception:

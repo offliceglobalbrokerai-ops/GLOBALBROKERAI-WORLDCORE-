@@ -15,6 +15,7 @@ from worldcore.omega_function_runtime import OmegaSubfunctionRuntime
 from worldcore.omega_context import OmegaContextStore
 from worldcore.omega_coordination import OmegaCoordinationEngine
 from worldcore.omega_decision import OmegaDecisionEngine
+from worldcore.omega_decision_center import OmegaDecisionCenter
 from worldcore.omega_decision_function import (
     OmegaDecisionFunctionRegistry,
     OmegaDecisionFunctionRuntime,
@@ -54,6 +55,13 @@ class OmegaControlPlane:
         self.brain = OmegaCentralBrain()
         self.function_registry = OmegaFunctionRegistry()
         self.decision_engine = OmegaDecisionEngine()
+        decision_database_path = (
+            ":memory:"
+            if kernel.store.database_path == ":memory:"
+            else f"{kernel.store.database_path}.decision-center.sqlite3"
+        )
+        self.decision_center = OmegaDecisionCenter(decision_database_path)
+        self._decision_center_services: dict[str, object] = {}
         self.decision_function_registry = OmegaDecisionFunctionRegistry()
         self.governance_function_registry = OmegaGovernanceFunctionRegistry()
         self.execution_function_registry = OmegaExecutionFunctionRegistry()
@@ -96,9 +104,69 @@ class OmegaControlPlane:
             self.evidence_function_registry,
         ])
 
-    def record_decision(self, subject: str, decision: str, rationale: str = "", evidence=None, actor: str = "omega"):
+    def bind_decision_center_services(self, services: dict[str, object] | None = None) -> None:
+        """Bind trusted, explicitly supplied service adapters to OMEGA Decision Center."""
         self._require_authority()
-        result = self.context.record_decision(subject, decision, rationale, evidence, actor)
+        if services is not None:
+            if not isinstance(services, dict):
+                raise TypeError("decision center services must be a mapping")
+            for name, service in services.items():
+                if not isinstance(name, str) or not name or not name.replace("_", "").isalnum():
+                    raise ValueError("service names must be non-empty identifiers")
+                if service is None:
+                    raise ValueError(f"service {name!r} is not initialized")
+            self._decision_center_services.update(services)
+        self.decision_center.bind_services({**self._services, **self._decision_center_services})
+
+    def list_decision_center_capabilities(self, group_number: int | None = None):
+        self._require_authority()
+        return self.decision_center.list_subfunctions(group_number)
+
+    def execute_decision_center_capability(
+        self, function_id: str, payload: dict[str, Any] | None = None, *,
+        tenant_id: str, case_id: str,
+        expected_revision: int | None = None,
+    ):
+        self._require_authority()
+        self.bind_decision_center_services()
+        result = self.decision_center.execute(
+            function_id, tenant_id=tenant_id, case_id=case_id,
+            payload=payload if payload is not None else {},
+            expected_revision=expected_revision,
+        )
+        self.kernel.record_event(
+            "omega.decision_center.capability.executed",
+            {"function_id": function_id, "tenant_id": tenant_id, "case_id": case_id,
+             "status": result.get("status"), "revision": result.get("revision")},
+            actor_id="omega",
+        )
+        return result
+
+    def execute_decision_center_chain(
+        self, function_ids: list[str], payload: dict[str, Any] | None = None, *,
+        tenant_id: str, case_id: str,
+    ):
+        self._require_authority()
+        self.bind_decision_center_services()
+        result = self.decision_center.execute_chain(
+            function_ids, tenant_id=tenant_id, case_id=case_id, payload=payload or {}
+        )
+        self.kernel.record_event(
+            "omega.decision_center.chain.executed",
+            {"function_ids": function_ids, "tenant_id": tenant_id, "case_id": case_id,
+             "executed_count": result.get("executed_count")},
+            actor_id="omega",
+        )
+        return result
+
+    def record_decision(
+        self, subject: str, decision: str, rationale: str = "", evidence=None,
+        actor: str = "omega", tenant_id: str = "system",
+    ):
+        self._require_authority()
+        result = self.context.record_decision(
+            subject, decision, rationale, evidence, actor, tenant_id=tenant_id
+        )
         self.kernel.record_event(
             "omega.context.decision.recorded",
             {"decision_id": result["decision_id"], "subject": subject,
@@ -107,13 +175,21 @@ class OmegaControlPlane:
         )
         return result
 
-    def list_decisions(self, subject: str | None = None, limit: int = 100):
+    def list_decisions(
+        self, subject: str | None = None, limit: int = 100,
+        tenant_id: str | None = None,
+    ):
         self._require_authority()
-        return self.context.list_decisions(subject, limit)
+        return self.context.list_decisions(subject, limit, tenant_id=tenant_id)
 
-    def link_modules(self, source_module: str, target_module: str, relation: str, rationale: str = ""):
+    def link_modules(
+        self, source_module: str, target_module: str, relation: str,
+        rationale: str = "", tenant_id: str = "system",
+    ):
         self._require_authority()
-        result = self.context.link_modules(source_module, target_module, relation, rationale)
+        result = self.context.link_modules(
+            source_module, target_module, relation, rationale, tenant_id=tenant_id
+        )
         self.kernel.record_event(
             "omega.context.module_relation.recorded",
             {"relation_id": result["relation_id"], "source_module": source_module,
@@ -122,9 +198,12 @@ class OmegaControlPlane:
         )
         return result
 
-    def list_module_relations(self, module_id: str | None = None, limit: int = 500):
+    def list_module_relations(
+        self, module_id: str | None = None, limit: int = 500,
+        tenant_id: str | None = None,
+    ):
         self._require_authority()
-        return self.context.list_module_relations(module_id, limit)
+        return self.context.list_module_relations(module_id, limit, tenant_id=tenant_id)
 
     def module_dependency_graph(self):
         self._require_authority()
@@ -141,15 +220,19 @@ class OmegaControlPlane:
         return {"nodes": nodes, "edges": edges, "source": "kernel_module_registry"}
 
 
-    def review_agent_task(self, task_id: str, outcome: str, findings: str = "", evidence=None, reviewer: str = "omega"):
+    def review_agent_task(
+        self, task_id: str, outcome: str, findings: str = "",
+        evidence=None, reviewer: str = "omega", tenant_id: str | None = None,
+    ):
         self._require_authority()
-        task = self.agent_fleet.store.get_task(task_id)
+        task = self.agent_fleet.store.get_task(task_id, tenant_id=tenant_id)
         if task is None:
             raise KeyError("Agent task not found")
         if task["state"] != "succeeded" and outcome == "accepted":
             raise ValueError("Only a succeeded task can be accepted")
         result = self.context.record_agent_review(
-            task_id, task["agent_id"], outcome, findings, evidence, reviewer
+            task_id, task["agent_id"], outcome, findings, evidence, reviewer,
+            tenant_id=tenant_id or "system",
         )
         self.kernel.record_event(
             "omega.context.agent_review.recorded",
@@ -159,14 +242,35 @@ class OmegaControlPlane:
         )
         return result
 
-    def list_agent_reviews(self, task_id: str | None = None, limit: int = 100):
+    def list_agent_reviews(
+        self, task_id: str | None = None, limit: int = 100,
+        tenant_id: str | None = None,
+    ):
         self._require_authority()
-        return self.context.list_agent_reviews(task_id, limit)
+        if tenant_id is None:
+            return self.context.list_agent_reviews(task_id, limit)
+        if task_id is not None:
+            if self.agent_fleet.store.get_task(
+                task_id, tenant_id=tenant_id
+            ) is None:
+                raise KeyError("Agent task not found")
+            return self.context.list_agent_reviews(task_id, limit, tenant_id=tenant_id)
+        reviews = []
+        for task in self.agent_fleet.store.list_tasks(500, tenant_id=tenant_id):
+            reviews.extend(self.context.list_agent_reviews(
+                task["task_id"], limit, tenant_id=tenant_id
+            ))
+        return reviews[:limit]
 
-    def create_context_conflict(self, subject: str, description: str, severity: str = "medium",
-                                source_type: str = "manual", source_id: str = "omega"):
+    def create_context_conflict(
+        self, subject: str, description: str, severity: str = "medium",
+        source_type: str = "manual", source_id: str = "omega",
+        tenant_id: str = "system",
+    ):
         self._require_authority()
-        result = self.context.create_conflict(subject, description, severity, source_type, source_id)
+        result = self.context.create_conflict(
+            subject, description, severity, source_type, source_id, tenant_id=tenant_id
+        )
         self.kernel.record_event(
             "omega.context.conflict.created",
             {"conflict_id": result["conflict_id"], "subject": subject,
@@ -175,13 +279,21 @@ class OmegaControlPlane:
         )
         return result
 
-    def list_context_conflicts(self, status: str | None = None, limit: int = 100):
+    def list_context_conflicts(
+        self, status: str | None = None, limit: int = 100,
+        tenant_id: str | None = None,
+    ):
         self._require_authority()
-        return self.context.list_conflicts(status, limit)
+        return self.context.list_conflicts(status, limit, tenant_id=tenant_id)
 
-    def resolve_context_conflict(self, conflict_id: str, resolution: str, status: str = "resolved"):
+    def resolve_context_conflict(
+        self, conflict_id: str, resolution: str, status: str = "resolved",
+        tenant_id: str | None = None,
+    ):
         self._require_authority()
-        result = self.context.resolve_conflict(conflict_id, resolution, status)
+        result = self.context.resolve_conflict(
+            conflict_id, resolution, status, tenant_id=tenant_id
+        )
         self.kernel.record_event(
             "omega.context.conflict.resolved",
             {"conflict_id": conflict_id, "status": status},
@@ -289,6 +401,7 @@ class OmegaControlPlane:
         }
         governance = {
             "parent": dict(self.governance_function_registry.parent),
+            "groups": self.governance_function_registry.list_groups(),
             "subfunctions": self.governance_function_registry.list_subfunctions(),
             "validation": self.governance_function_registry.validate(),
         }
@@ -426,10 +539,11 @@ class OmegaControlPlane:
         return result
 
     def list_governance_functions(self) -> dict[str, Any]:
-        """List the third OMEGA main function and its 100 linked subfunctions."""
+        """List the third OMEGA main function and its 500 linked subfunctions."""
         self._require_authority()
         return {
             "parent": dict(self.governance_function_registry.parent),
+            "groups": self.governance_function_registry.list_groups(),
             "subfunctions": self.governance_function_registry.list_subfunctions(),
             "validation": self.governance_function_registry.validate(),
         }
@@ -477,7 +591,7 @@ class OmegaControlPlane:
             item["function_id"]: item["parent_function_id"]
             for registry in registries for item in registry.list_subfunctions()
         }
-        records = self.evidence_function_runtime.list_evidence(limit=1000)
+        records = self.evidence_function_runtime.list_evidence(limit=2000)
         actual = {item["function_id"]: item["parent_function_id"] for item in records}
         missing = sorted(set(expected) - set(actual))
         unexpected = sorted(set(actual) - set(expected))
@@ -486,7 +600,7 @@ class OmegaControlPlane:
             if expected[function_id] != actual[function_id]
         )
         return {
-            "valid": not missing and not unexpected and not mismatched and len(expected) == 500,
+            "valid": not missing and not unexpected and not mismatched and len(expected) == 1300,
             "expected_count": len(expected),
             "evidence_count": len(actual),
             "linked_count": len(set(expected) & set(actual)) - len(mismatched),
@@ -537,7 +651,7 @@ class OmegaControlPlane:
         return self.evidence_function_runtime.list_activity(function_id, limit)
 
     def list_execution_functions(self) -> dict[str, Any]:
-        """List the fourth OMEGA main function and its 100 linked subfunctions."""
+        """List the fourth OMEGA main function and its 500 linked subfunctions."""
         self._require_authority()
         return {
             "parent": dict(self.execution_function_registry.parent),
@@ -626,87 +740,127 @@ class OmegaControlPlane:
         return result
 
     async def submit_agent_task(
-        self, task_id: str, agent_id: str, objective: str
+        self, task_id: str, agent_id: str, objective: str,
+        tenant_id: str = "system",
     ):
-        """Submit a durable specialist task under OMEGA authority."""
+        """Submit a durable specialist task within one tenant."""
         self._require_authority()
-        return await self.agent_fleet.submit(task_id, agent_id, objective)
+        return await self.agent_fleet.submit(
+            task_id, agent_id, objective, tenant_id=tenant_id
+        )
 
-    async def run_agent_tasks(self):
-        """Run queued specialist tasks using only explicitly registered handlers."""
+    async def run_agent_tasks(self, tenant_id: str | None = None):
+        """Run only specialist tasks belonging to the selected tenant."""
         self._require_authority()
-        if self.agent_fleet.status()["configured_handler_count"] == 0:
+        if self.agent_fleet.status(tenant_id=tenant_id)["configured_handler_count"] == 0:
             raise RuntimeError("No explicitly configured agent runtime handlers are available")
-        missing_handlers = self.agent_fleet.queued_agents_without_handlers()
+        missing_handlers = self.agent_fleet.queued_agents_without_handlers(
+            tenant_id=tenant_id
+        )
         if missing_handlers:
             raise RuntimeError(
                 "Queued tasks have no configured handlers for: " + ", ".join(missing_handlers)
             )
-        completed = await self.agent_fleet.run_pending()
+        completed = await self.agent_fleet.run_pending(tenant_id=tenant_id)
         self.kernel.record_event(
             "omega.agent_fleet.batch_finished",
-            {"processed_count": len(completed),
+            {"tenant_id": tenant_id, "processed_count": len(completed),
              "states": [item.state.value for item in completed]},
             actor_id="omega",
         )
         return completed
 
-    def list_agent_tasks(self):
-        """Return persisted specialist task state without exposing claim tokens."""
+    def list_agent_tasks(self, tenant_id: str | None = None):
+        """Return persisted specialist task state for one tenant."""
         self._require_authority()
-        return self.agent_fleet.store.list_tasks(500)
+        return self.agent_fleet.store.list_tasks(500, tenant_id=tenant_id)
 
-    def create_agent_workflow(self, objective: str, max_attempts: int = 3):
+    def create_agent_workflow(self, objective: str, max_attempts: int = 3, tenant_id: str = "system"):
         self._require_authority()
-        return self.coordination.create_workflow(objective, max_attempts)
+        return self.coordination.create_workflow(objective, max_attempts, tenant_id=tenant_id)
 
-    def get_agent_workflow(self, workflow_id: str):
-        self._require_authority()
-        return self.coordination.get_workflow(workflow_id)
+    def _require_workflow_tenant(self, workflow_id: str, tenant_id: str | None) -> None:
+        if tenant_id is None:
+            return
+        workflow = self.coordination.get_workflow(workflow_id, tenant_id=tenant_id)
+        if workflow is None:
+            raise KeyError("Workflow not found")
 
-    def list_agent_workflows(self, limit: int = 100):
+    def get_agent_workflow(self, workflow_id: str, tenant_id: str | None = None):
         self._require_authority()
-        return self.coordination.list_workflows(limit)
+        workflow = self.coordination.get_workflow(workflow_id, tenant_id=tenant_id)
+        if workflow is None:
+            raise KeyError("Workflow not found")
+        return workflow
 
-    def approve_agent_workflow(self, workflow_id: str, approved_by: str):
+    def list_agent_workflows(self, limit: int = 100, tenant_id: str | None = None):
         self._require_authority()
-        return self.coordination.approve_workflow(workflow_id, approved_by)
+        return self.coordination.list_workflows(limit, tenant_id=tenant_id)
 
-    async def dispatch_agent_workflow(self, workflow_id: str):
+    def approve_agent_workflow(self, workflow_id: str, approved_by: str, tenant_id: str | None = None):
         self._require_authority()
-        return await self.coordination.dispatch_ready(workflow_id)
+        self._require_workflow_tenant(workflow_id, tenant_id)
+        return self.coordination.approve_workflow(
+            workflow_id, approved_by, tenant_id=tenant_id
+        )
 
-    def reconcile_agent_workflow(self, workflow_id: str):
+    async def dispatch_agent_workflow(self, workflow_id: str, tenant_id: str | None = None):
         self._require_authority()
-        return self.coordination.reconcile(workflow_id)
+        self._require_workflow_tenant(workflow_id, tenant_id)
+        return await self.coordination.dispatch_ready(
+            workflow_id, tenant_id=tenant_id
+        )
 
-    def retry_agent_workflow_step(self, workflow_id: str, step_id: str):
+    def reconcile_agent_workflow(self, workflow_id: str, tenant_id: str | None = None):
         self._require_authority()
-        return self.coordination.retry_step(workflow_id, step_id)
+        self._require_workflow_tenant(workflow_id, tenant_id)
+        return self.coordination.reconcile(workflow_id, tenant_id=tenant_id)
+
+    def retry_agent_workflow_step(self, workflow_id: str, step_id: str, tenant_id: str | None = None):
+        self._require_authority()
+        self._require_workflow_tenant(workflow_id, tenant_id)
+        return self.coordination.retry_step(
+            workflow_id, step_id, tenant_id=tenant_id
+        )
 
     def review_agent_workflow_step(
         self, workflow_id: str, step_id: str, outcome: str,
         findings: str = "", reviewer: str = "operator",
+        tenant_id: str | None = None,
     ):
         self._require_authority()
+        self._require_workflow_tenant(workflow_id, tenant_id)
         return self.coordination.review_step(
-            workflow_id, step_id, outcome, findings, reviewer
+            workflow_id, step_id, outcome, findings, reviewer,
+            tenant_id=tenant_id,
         )
 
-    def pause_agent_workflow(self, workflow_id: str, description: str, severity: str = "high"):
+    def pause_agent_workflow(
+        self, workflow_id: str, description: str, severity: str = "high",
+        tenant_id: str | None = None,
+    ):
         self._require_authority()
-        return self.coordination.pause_for_conflict(workflow_id, description, severity)
+        self._require_workflow_tenant(workflow_id, tenant_id)
+        return self.coordination.pause_for_conflict(
+            workflow_id, description, severity, tenant_id=tenant_id
+        )
 
-    def resume_agent_workflow(self, workflow_id: str):
+    def resume_agent_workflow(self, workflow_id: str, tenant_id: str | None = None):
         self._require_authority()
-        return self.coordination.resume_workflow(workflow_id)
+        self._require_workflow_tenant(workflow_id, tenant_id)
+        return self.coordination.resume_workflow(
+            workflow_id, tenant_id=tenant_id
+        )
 
-    def cancel_agent_workflow(self, workflow_id: str):
+    def cancel_agent_workflow(self, workflow_id: str, tenant_id: str | None = None):
         self._require_authority()
-        return self.coordination.cancel_workflow(workflow_id)
+        self._require_workflow_tenant(workflow_id, tenant_id)
+        return self.coordination.cancel_workflow(
+            workflow_id, tenant_id=tenant_id
+        )
 
-    def status(self) -> dict[str, Any]:
-        """Return operational state without implying deployment certification."""
+    def status(self, tenant_id: str | None = None) -> dict[str, Any]:
+        """Return operational state, optionally scoped to one tenant."""
         authority = self.kernel.registry.get(self.module_id)
         if authority is None or authority.state is not ModuleState.ENABLED:
             raise RuntimeError("OMEGA control authority is not enabled")
@@ -733,7 +887,11 @@ class OmegaControlPlane:
                 "execution_enabled": False,
                 "decision_engine": {"version": self.decision_engine.version, "execution_enabled": False},
             },
-            "context_intelligence": self.context.summary(),
+            "context_intelligence": (
+                self.context.summary()
+                if tenant_id is None
+                else {"available": False, "reason": "tenant_scoped_context_summary_unavailable"}
+            ),
             "modules": [
                 {
                     "module_id": item.module_id,
@@ -749,9 +907,9 @@ class OmegaControlPlane:
             "production_ready": False,
             "module_execution_mode": "declarative_metadata_only",
             "services": services,
-            "agent_fleet": self.agent_fleet.status(),
-            "agent_coordination": self.coordination.status(),
-            "agent_count": len(self.agent_fleet.status()["agents"]),
+            "agent_fleet": self.agent_fleet.status(tenant_id=tenant_id),
+            "agent_coordination": self.coordination.status(tenant_id=tenant_id),
+            "agent_count": len(self.agent_fleet.status(tenant_id=tenant_id)["agents"]),
             "external_components": list_pinned_components(),
             "external_component_count": len(list_pinned_components()),
             "service_count": len(services),

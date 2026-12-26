@@ -166,7 +166,28 @@ def test_omega_api_is_the_central_module_and_plugin_control_surface(tmp_path, mo
     application = create_app(tmp_path / "omega-api.sqlite3")
     client = TestClient(application)
 
-    status = client.get("/omega/status")
+    registered = client.post(
+        "/auth/register",
+        json={
+            "email": "omega-status@example.test",
+            "display_name": "OMEGA Status",
+            "password": "test-password-12345",
+        },
+    )
+    assert registered.status_code == 201
+    login = client.post(
+        "/auth/login",
+        json={
+            "email": "omega-status@example.test",
+            "password": "test-password-12345",
+        },
+    )
+    assert login.status_code == 200
+    token = login.json()["access_token"]
+    status = client.get(
+        "/omega/status",
+        headers={"Authorization": f"Bearer {token}"},
+    )
     assert status.status_code == 200
     report = status.json()
     assert report["authority"]["module_id"] == "worldcore.omega"
@@ -402,3 +423,286 @@ def test_omega_central_brain_api_returns_reviewable_plan(tmp_path):
     assert payload["domain"] == "security"
     assert payload["execution_authorized"] is False
 
+
+
+def test_omega_agent_task_execution_is_tenant_scoped(tmp_path):
+    import asyncio
+
+    async def scenario():
+        omega = OmegaControlPlane(Kernel(tmp_path / "omega-agent-tenant.sqlite3"))
+
+        async def handler(task, agent):
+            return {"task_id": task.task_id, "tenant_id": task.tenant_id}
+
+        omega.agent_fleet.register_handler("agent-15", handler)
+        await omega.submit_agent_task(
+            "agent-task-a", "agent-15", "Tenant A objective", tenant_id="tenant-A"
+        )
+        await omega.submit_agent_task(
+            "agent-task-b", "agent-15", "Tenant B objective", tenant_id="tenant-B"
+        )
+
+        completed = await omega.run_agent_tasks(tenant_id="tenant-A")
+        assert [item.task_id for item in completed] == ["agent-task-a"]
+        assert completed[0].tenant_id == "tenant-A"
+        assert omega.list_agent_tasks("tenant-B")[0]["state"] == "queued"
+        assert omega.list_agent_tasks("tenant-A")[0]["state"] == "succeeded"
+
+    asyncio.run(scenario())
+
+
+def test_omega_workflow_dispatch_keeps_agent_tasks_in_workflow_tenant(tmp_path):
+    import asyncio
+
+    async def scenario():
+        omega = OmegaControlPlane(Kernel(tmp_path / "omega-workflow-agent-tenant.sqlite3"))
+
+        async def handler(task, agent):
+            return {"task_id": task.task_id, "tenant_id": task.tenant_id}
+
+        for agent in omega.agent_fleet.status()["agents"]:
+            omega.agent_fleet.register_handler(agent["agent_id"], handler)
+
+        workflow = omega.create_agent_workflow(
+            "Prepare a testable software delivery plan",
+            tenant_id="tenant-A",
+        )
+        workflow_id = workflow["workflow_id"]
+        omega.approve_agent_workflow(
+            workflow_id, "tenant-A-approver", tenant_id="tenant-A"
+        )
+        dispatched = await omega.dispatch_agent_workflow(
+            workflow_id, tenant_id="tenant-A"
+        )
+        tenant_a_tasks = omega.list_agent_tasks("tenant-A")
+        assert tenant_a_tasks
+        assert all(item["tenant_id"] == "tenant-A" for item in tenant_a_tasks)
+        assert omega.list_agent_tasks("tenant-B") == []
+        assert dispatched["workflow_id"] == workflow_id
+        with pytest.raises(KeyError):
+            await omega.dispatch_agent_workflow(
+                workflow_id, tenant_id="tenant-B"
+            )
+
+    asyncio.run(scenario())
+
+
+
+def test_workflow_store_mutations_require_matching_tenant(tmp_path):
+    from worldcore.omega_coordination import OmegaWorkflowStore
+
+    store = OmegaWorkflowStore(tmp_path / "workflow-tenant.sqlite3")
+    store.create(
+        {
+            "workflow_id": "workflow-tenant-a",
+            "tenant_id": "tenant-a",
+            "objective": "tenant scoped workflow",
+            "domain": "general",
+            "risk_level": "low",
+            "status": "queued",
+            "approval_required": False,
+            "plan": {},
+        },
+        [
+            {
+                "step_id": "step-1",
+                "sequence": 0,
+                "title": "First step",
+                "agent_id": "agent-1",
+                "purpose": "test",
+                "depends_on": [],
+                "contract": {},
+                "state": "ready",
+                "max_attempts": 3,
+            }
+        ],
+    )
+
+    with pytest.raises(KeyError, match="Workflow not found"):
+        store.set_workflow(
+            "workflow-tenant-a", "cancelled", tenant_id="tenant-b"
+        )
+    with pytest.raises(KeyError, match="Workflow step not found"):
+        store.set_step(
+            "workflow-tenant-a", "step-1", "cancelled", tenant_id="tenant-b"
+        )
+
+    unchanged = store.get("workflow-tenant-a", tenant_id="tenant-a")
+    assert unchanged["status"] == "queued"
+    assert unchanged["steps"][0]["state"] == "ready"
+
+    store.set_workflow(
+        "workflow-tenant-a", "running", tenant_id="tenant-a"
+    )
+    store.set_step(
+        "workflow-tenant-a", "step-1", "running", tenant_id="tenant-a"
+    )
+    updated = store.get("workflow-tenant-a", tenant_id="tenant-a")
+    assert updated["status"] == "running"
+    assert updated["steps"][0]["state"] == "running"
+
+
+def test_omega_context_agent_reviews_are_tenant_isolated(tmp_path):
+    from worldcore.omega_context import OmegaContextStore
+
+    store = OmegaContextStore(tmp_path / "omega-context-reviews.sqlite3")
+    store.record_agent_review(
+        "shared-task-id", "agent-1", "accepted",
+        reviewer="user-a", tenant_id="tenant-a",
+    )
+    store.record_agent_review(
+        "shared-task-id", "agent-1", "rejected",
+        reviewer="user-b", tenant_id="tenant-b",
+    )
+
+    tenant_a = store.list_agent_reviews("shared-task-id", tenant_id="tenant-a")
+    tenant_b = store.list_agent_reviews("shared-task-id", tenant_id="tenant-b")
+    assert len(tenant_a) == 1
+    assert tenant_a[0]["reviewer"] == "user-a"
+    assert tenant_a[0]["tenant_id"] == "tenant-a"
+    assert len(tenant_b) == 1
+    assert tenant_b[0]["reviewer"] == "user-b"
+    assert tenant_b[0]["tenant_id"] == "tenant-b"
+    assert store.list_agent_reviews("shared-task-id", tenant_id="tenant-c") == []
+
+
+def test_omega_context_review_migration_keeps_legacy_records_in_system_tenant(tmp_path):
+    import sqlite3
+    from worldcore.omega_context import OmegaContextStore
+
+    database = tmp_path / "omega-context-legacy.sqlite3"
+    with sqlite3.connect(database) as db:
+        db.execute(
+            """CREATE TABLE omega_agent_reviews (
+                review_id TEXT PRIMARY KEY,
+                task_id TEXT NOT NULL,
+                agent_id TEXT NOT NULL,
+                outcome TEXT NOT NULL CHECK(outcome IN ('accepted','rejected','needs_revision','pending')),
+                findings TEXT NOT NULL,
+                evidence TEXT NOT NULL,
+                reviewer TEXT NOT NULL,
+                created_at TEXT NOT NULL
+            )"""
+        )
+        db.execute(
+            "INSERT INTO omega_agent_reviews VALUES (?,?,?,?,?,?,?,?)",
+            ("legacy-review", "legacy-task", "agent-1", "accepted",
+             "legacy", "[]", "legacy-reviewer", "2026-01-01T00:00:00+00:00"),
+        )
+
+    store = OmegaContextStore(database)
+    assert store.list_agent_reviews("legacy-task", tenant_id="system")[0]["review_id"] == "legacy-review"
+    assert store.list_agent_reviews("legacy-task", tenant_id="tenant-a") == []
+
+
+def test_omega_context_decisions_and_generated_conflicts_are_tenant_isolated(tmp_path):
+    from worldcore.omega_context import OmegaContextStore
+
+    store = OmegaContextStore(tmp_path / "tenant-decisions.sqlite3")
+    store.record_decision(
+        "deployment", "blue", actor="user-a", tenant_id="tenant-a"
+    )
+    store.record_decision(
+        "deployment", "green", actor="user-b", tenant_id="tenant-b"
+    )
+    store.record_decision(
+        "deployment", "red", actor="user-a", tenant_id="tenant-a"
+    )
+
+    tenant_a = store.list_decisions("deployment", tenant_id="tenant-a")
+    tenant_b = store.list_decisions("deployment", tenant_id="tenant-b")
+    assert [row["decision"] for row in tenant_a] == ["red", "blue"]
+    assert [row["decision"] for row in tenant_b] == ["green"]
+    conflicts_a = store.list_conflicts(tenant_id="tenant-a")
+    assert len(conflicts_a) == 1
+    assert conflicts_a[0]["tenant_id"] == "tenant-a"
+    assert store.list_conflicts(tenant_id="tenant-b") == []
+
+
+def test_omega_context_module_relations_are_unique_per_tenant(tmp_path):
+    from worldcore.omega_context import OmegaContextStore
+
+    store = OmegaContextStore(tmp_path / "tenant-relations.sqlite3")
+    relation_a = store.link_modules(
+        "module-a", "module-b", "depends_on", tenant_id="tenant-a"
+    )
+    relation_b = store.link_modules(
+        "module-a", "module-b", "depends_on", tenant_id="tenant-b"
+    )
+
+    assert relation_a["tenant_id"] == "tenant-a"
+    assert relation_b["tenant_id"] == "tenant-b"
+    assert relation_a["relation_id"] != relation_b["relation_id"]
+    assert len(store.list_module_relations(tenant_id="tenant-a")) == 1
+    assert len(store.list_module_relations(tenant_id="tenant-b")) == 1
+    assert store.list_module_relations(tenant_id="tenant-c") == []
+
+
+def test_omega_context_conflict_resolution_is_tenant_scoped(tmp_path):
+    from worldcore.omega_context import OmegaContextStore
+
+    store = OmegaContextStore(tmp_path / "tenant-conflicts.sqlite3")
+    conflict = store.create_conflict(
+        "subject", "description", tenant_id="tenant-a"
+    )
+    try:
+        store.resolve_conflict(
+            conflict["conflict_id"], "unauthorized", tenant_id="tenant-b"
+        )
+    except KeyError:
+        pass
+    else:
+        raise AssertionError("A different tenant must not resolve this conflict")
+
+    resolved = store.resolve_conflict(
+        conflict["conflict_id"], "approved", tenant_id="tenant-a"
+    )
+    assert resolved["status"] == "resolved"
+    assert resolved["tenant_id"] == "tenant-a"
+
+
+def test_omega_context_legacy_shared_tables_migrate_to_system_tenant(tmp_path):
+    import sqlite3
+    from worldcore.omega_context import OmegaContextStore
+
+    database = tmp_path / "legacy-context.sqlite3"
+    with sqlite3.connect(database) as db:
+        db.executescript(
+            """
+            CREATE TABLE omega_context_decisions (
+                decision_id TEXT PRIMARY KEY, subject TEXT NOT NULL,
+                decision TEXT NOT NULL, rationale TEXT NOT NULL,
+                evidence TEXT NOT NULL, actor TEXT NOT NULL, created_at TEXT NOT NULL
+            );
+            CREATE TABLE omega_module_relations (
+                relation_id TEXT PRIMARY KEY, source_module TEXT NOT NULL,
+                target_module TEXT NOT NULL, relation TEXT NOT NULL,
+                rationale TEXT NOT NULL, created_at TEXT NOT NULL,
+                UNIQUE(source_module,target_module,relation)
+            );
+            CREATE TABLE omega_context_conflicts (
+                conflict_id TEXT PRIMARY KEY, subject TEXT NOT NULL,
+                description TEXT NOT NULL, severity TEXT NOT NULL,
+                source_type TEXT NOT NULL, source_id TEXT NOT NULL,
+                status TEXT NOT NULL, resolution TEXT, created_at TEXT NOT NULL,
+                resolved_at TEXT
+            );
+            INSERT INTO omega_context_decisions VALUES
+                ('legacy-d','subject','old','legacy','[]','legacy-user','2026-01-01');
+            INSERT INTO omega_module_relations VALUES
+                ('legacy-r','module-a','module-b','depends_on','legacy','2026-01-01');
+            INSERT INTO omega_context_conflicts VALUES
+                ('legacy-c','subject','legacy conflict','high','manual','legacy',
+                 'open',NULL,'2026-01-01',NULL);
+            """
+        )
+
+    store = OmegaContextStore(database)
+    assert store.list_decisions(tenant_id="system")[0]["decision_id"] == "legacy-d"
+    assert store.list_decisions(tenant_id="tenant-a") == []
+    assert store.list_module_relations(tenant_id="system")[0]["relation_id"] == "legacy-r"
+    assert store.list_module_relations(tenant_id="tenant-a") == []
+    assert store.list_conflicts(tenant_id="system")[0]["conflict_id"] == "legacy-c"
+    assert store.list_conflicts(tenant_id="tenant-a") == []
+    store.link_modules("module-a", "module-b", "depends_on", tenant_id="tenant-a")
+    assert len(store.list_module_relations(tenant_id="tenant-a")) == 1
