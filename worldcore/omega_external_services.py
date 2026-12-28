@@ -8,6 +8,7 @@ from __future__ import annotations
 from typing import Any
 
 from worldcore.omega_service_bindings import WorkflowService, ReleaseService
+from worldcore.plugins import PluginEngine, PluginManifest
 
 
 class FunctionRegistryService:
@@ -115,28 +116,71 @@ class ApiGateway:
 
 
 class PluginEngineService:
+    """OMEGA-facing adapter over the declarative, non-executing PluginEngine."""
+
     def __init__(self, omega: Any) -> None:
         self.omega = omega
+        self.engine = PluginEngine(omega.kernel.registry, omega.kernel.policy)
+        # Kernel restores plugin manifests before OMEGA builds its service bindings.
+        # Rehydrate the engine's in-memory manifest index to keep lifecycle routing
+        # and permission checks consistent after process restart.
+        for saved in omega.kernel.store.list_plugin_manifests():
+            self.engine.restore_manifest(PluginManifest(
+                plugin_id=saved["plugin_id"],
+                version=saved["version"],
+                description=saved.get("description", ""),
+                permissions=tuple(saved.get("permissions", ())),
+            ))
+
+    def register(self, manifest: PluginManifest) -> PluginManifest:
+        return self.engine.register(manifest)
+
+    def restore_manifest(self, manifest: PluginManifest) -> PluginManifest:
+        return self.engine.restore_manifest(manifest)
+
+    def get(self, plugin_id: str) -> dict[str, object] | None:
+        return self.engine.get(plugin_id)
+
+    def list_plugins(self) -> list[dict[str, object]]:
+        return self.engine.list_plugins()
+
+    def enable(self, plugin_id: str):
+        return self.engine.enable(plugin_id)
+
+    def disable(self, plugin_id: str):
+        return self.engine.disable(plugin_id)
+
+    def grant_permission(self, plugin_id: str, permission: str) -> None:
+        self.engine.grant_permission(plugin_id, permission)
+
+    def revoke_permission(self, plugin_id: str, permission: str) -> bool:
+        return self.engine.revoke_permission(plugin_id, permission)
+
+    def require_permission(self, plugin_id: str, permission: str) -> None:
+        self.engine.require_permission(plugin_id, permission)
+
+    def unregister(self, plugin_id: str) -> PluginManifest:
+        return self.engine.unregister(plugin_id)
 
     def manage_plugin(self, action: str, plugin_id: str | None = None) -> dict[str, Any]:
         if action == "list":
-            items = self.omega.kernel.list_modules()
-            return {"plugins": [{"plugin_id": x.module_id, "version": x.version,
-                                 "state": x.state.value} for x in items]}
+            return {"plugins": self.list_plugins()}
         if not plugin_id:
             raise ValueError("plugin_id is required")
         if action == "get":
-            item = self.omega.kernel.registry.get(plugin_id)
+            item = self.get(plugin_id)
         elif action == "enable":
-            item = self.omega.enable_module(plugin_id)
+            item = self.enable(plugin_id)
         elif action == "disable":
-            item = self.omega.disable_module(plugin_id)
+            item = self.disable(plugin_id)
         else:
             raise ValueError("action must be list, get, enable or disable")
         if item is None:
             raise KeyError("Plugin not found")
-        return {"plugin_id": item.module_id, "version": item.version, "state": item.state.value}
-
+        if isinstance(item, dict):
+            return item
+        return {"plugin_id": item.module_id, "version": item.version,
+                "state": item.state.value}
 
 class IntegrationGateway:
     def __init__(self, omega: Any) -> None:
